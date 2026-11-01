@@ -14,7 +14,6 @@ import {
 } from "obsidian";
 import { failure, Result, success } from "./utils/result";
 import {
-	baseCharacters,
 	getNewAliases,
 	getSafeName,
 	InsertAliasError,
@@ -179,8 +178,7 @@ export default class SyncSafePlugin extends Plugin {
 		const allFiles = this.app.vault.getFiles();
 		const report = await getRenameReport(
 			allFiles,
-			this.settings.additionalCharacters,
-			this.settings.forceLowercase,
+			this.getSafeNameSettings(),
 		);
 
 		editor.replaceRange(report, editor.getCursor());
@@ -190,8 +188,7 @@ export default class SyncSafePlugin extends Plugin {
 		const allFiles = this.app.vault.getFiles();
 		const { filesToRename, conflictingFiles } = await getFilesToRename(
 			allFiles,
-			this.settings.additionalCharacters,
-			this.settings.forceLowercase,
+			this.getSafeNameSettings(),
 		);
 
 		if (filesToRename.length === 0) {
@@ -298,7 +295,6 @@ export default class SyncSafePlugin extends Plugin {
 
 	getSafeNameSettings(): SafeNameSettings {
 		return {
-			additionalCharacters: this.settings.additionalCharacters,
 			forceLowercase: this.settings.forceLowercase,
 			trimWhitespace: this.settings.trimWhitespace,
 		};
