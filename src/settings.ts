@@ -8,12 +8,13 @@ const SyncSafeSettings = z.compile(
 		additionalCharacters: z.string(),
 		forceLowercase: z.boolean(),
 		trimWhitespace: z.boolean(),
+		previousSettings: z.unknown().optional(),
 	}),
 );
 
 export type SyncSafeSettings = z.infer<typeof SyncSafeSettings>;
 
-const DEFAULT_SETTINGS: SyncSafeSettings = {
+export const DEFAULT_SETTINGS: SyncSafeSettings = {
 	version: 2,
 	renameAutomatically: true,
 	addOriginalAlias: true,
@@ -42,7 +43,10 @@ export function migrateLoadedSettings(
 	}
 
 	// Could not parse the settings under a known schema.
-	return DEFAULT_SETTINGS;
+	return {
+		...DEFAULT_SETTINGS,
+		previousSettings: loadedSettings,
+	};
 }
 
 function migrateSettings(settings: SyncSafeSettingsV1): SyncSafeSettings {
