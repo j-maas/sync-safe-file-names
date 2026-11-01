@@ -3,7 +3,6 @@ import { failure, Result, success } from "./utils/result";
 export const baseCharacters = "-a-zA-Z0-9._ ";
 
 export type SafeNameSettings = {
-	additionalCharacters: string;
 	forceLowercase: boolean;
 	trimWhitespace: boolean;
 };
@@ -12,10 +11,7 @@ export function getSafeName(
 	rawFileName: string,
 	settings: SafeNameSettings,
 ): string {
-	const safeAdditionalCharacters = settings.additionalCharacters.replace(
-		/[[\]]/g,
-		"",
-	);
+	const safeAdditionalCharacters = "";
 	const regexp = new RegExp(
 		`[^${baseCharacters}${safeAdditionalCharacters}]`,
 		"g",

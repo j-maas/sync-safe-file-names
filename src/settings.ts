@@ -1,11 +1,12 @@
 import * as z from "zod";
+import { LiteralReplacementSerialized } from "./replacement";
 
 const SyncSafeSettings = z.compile(
 	z.object({
 		version: z.literal(2),
 		renameAutomatically: z.boolean(),
 		addOriginalAlias: z.boolean(),
-		additionalCharacters: z.string(),
+		replacements: z.array(LiteralReplacementSerialized),
 		forceLowercase: z.boolean(),
 		trimWhitespace: z.boolean(),
 		previousSettings: z.unknown().optional(),
@@ -17,8 +18,8 @@ export type SyncSafeSettings = z.infer<typeof SyncSafeSettings>;
 export const DEFAULT_SETTINGS: SyncSafeSettings = {
 	version: 2,
 	renameAutomatically: true,
+	replacements: [],
 	addOriginalAlias: true,
-	additionalCharacters: "&+'(),$€ÄäÖöÜüßÀàÉéÈèÇçÂâÊêËëÏïÎîÔôŒœÆæ",
 	forceLowercase: false,
 	trimWhitespace: true,
 };
@@ -53,6 +54,7 @@ function migrateSettings(settings: SyncSafeSettingsV1): SyncSafeSettings {
 	return {
 		...settings,
 		version: 2,
+		replacements: [],
 	};
 }
 

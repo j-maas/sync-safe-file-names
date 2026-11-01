@@ -3,7 +3,6 @@ import { getNewAliases, getSafeName, SafeNameSettings } from "./safe-name";
 import { failure, success } from "./utils/result";
 
 const defaultSettings: SafeNameSettings = {
-	additionalCharacters: "",
 	forceLowercase: false,
 	trimWhitespace: true,
 };
@@ -33,15 +32,6 @@ describe("getSafeName", () => {
 		expect(result).toBe("There is whitespace.md");
 	});
 
-	test("allows additional characters", () => {
-		const input = "Fancy (exotic) Ž?.md";
-		const result = getSafeName(input, {
-			...defaultSettings,
-			additionalCharacters: "(Ž",
-		});
-		expect(result).toBe("Fancy (exotic- Ž-.md");
-	});
-
 	describe("lowercase", () => {
 		test("lowercases ASCII uppercase when forceLowercase is true", () => {
 			const input = "My File Name";
@@ -50,16 +40,6 @@ describe("getSafeName", () => {
 				forceLowercase: true,
 			});
 			expect(result).toBe("my file name");
-		});
-
-		test("lowercases non-ASCII letters that are in additionalCharacters", () => {
-			const input = "Ärger";
-			const result = getSafeName(input, {
-				...defaultSettings,
-				additionalCharacters: "ä",
-				forceLowercase: true,
-			});
-			expect(result).toBe("ärger");
 		});
 
 		test("preserves case when forceLowercase is omitted", () => {

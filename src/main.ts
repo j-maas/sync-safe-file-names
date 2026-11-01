@@ -414,9 +414,75 @@ class SyncSafeSettingTab extends PluginSettingTab {
 				],
 			},
 			{
-				name: "Allowed special characters",
-				desc: `Specify characters that should be allowed in addition to the basics.\nAlways allowed are roman letters, numbers, hyphen, dot, underline and space (/[${baseCharacters}]/).`,
-				control: { type: "textarea", key: "additionalCharacters" },
+				type: "list",
+				heading: "Replacements",
+				emptyState: "No replacements yet.",
+				addItem: {
+					name: "Add replacement",
+					action: () =>
+						new EditReplacementModal(
+							this.app,
+							"",
+							"",
+							true,
+							async (c, r) => {
+								this.plugin.settings.replacements.push({
+									characters: c,
+									replacement: r,
+								});
+								await this.plugin.saveSettings();
+								this.update();
+							},
+						).open(),
+				},
+				// eslint-disable-next-line @typescript-eslint/no-misused-promises -- The official documentation calls for this: https://docs.obsidian.md/Plugins/User+interface/Settings#Lists
+				onReorder: async (oldIndex, newIndex) => {
+					const replacements = this.plugin.settings.replacements;
+
+					const temp = replacements[oldIndex];
+					replacements[oldIndex] = replacements[newIndex];
+					replacements[newIndex] = temp;
+
+					await this.plugin.saveSettings();
+					this.update();
+				},
+				// eslint-disable-next-line @typescript-eslint/no-misused-promises -- The official documentation calls for this: https://docs.obsidian.md/Plugins/User+interface/Settings#Lists
+				onDelete: async (index) => {
+					this.plugin.settings.replacements.splice(index, 1);
+					await this.plugin.saveSettings();
+					this.update();
+				},
+				items: this.plugin.settings.replacements.map(
+					(replacement, index) => {
+						return {
+							name: `${replacement.characters} → ${replacement.replacement}`,
+							render: (setting) => {
+								setting.addButton((button) =>
+									button
+										.setButtonText("Edit")
+										.onClick(async () => {
+											new EditReplacementModal(
+												this.app,
+												replacement.characters,
+												replacement.replacement,
+												false,
+												async (c, r) => {
+													this.plugin.settings.replacements[
+														index
+													] = {
+														characters: c,
+														replacement: r,
+													};
+													await this.plugin.saveSettings();
+													this.update();
+												},
+											).open();
+										}),
+								);
+							},
+						};
+					},
+				),
 			},
 			{
 				type: "group",
@@ -463,6 +529,63 @@ class SyncSafeSettingTab extends PluginSettingTab {
 				],
 			},
 		];
+	}
+}
+
+class EditReplacementModal extends Modal {
+	constructor(
+		app: App,
+		private readonly characters: string,
+		private readonly replacement: string,
+		private readonly isNew: boolean,
+		private readonly onConfirm: (
+			characters: string,
+			replacement: string,
+		) => Promise<void>,
+	) {
+		super(app);
+	}
+
+	onOpen() {
+		let title = "Edit replacement";
+		if (this.isNew) {
+			title = "Add replacement";
+		}
+		this.setTitle(title);
+
+		let characters = this.characters;
+		new Setting(this.contentEl)
+			.setName("Characters")
+			.setDesc("The characters to replace.")
+			.addText((text) => {
+				text.setValue(characters).onChange((value) => {
+					characters = value;
+				});
+			});
+
+		let replacement = this.replacement;
+		new Setting(this.contentEl)
+			.setName("Replacement")
+			.setDesc("What each character will be replaced by.")
+			.addText((text) => {
+				text.setValue(replacement).onChange((value) => {
+					replacement = value;
+				});
+			});
+
+		new Setting(this.contentEl)
+			.addButton((button) =>
+				button.setButtonText("Cancel").onClick(() => this.close()),
+			)
+			.addButton((button) =>
+				button
+					.setButtonText("Add")
+					.setCta()
+					.onClick(async () => {
+						await this.onConfirm(characters, replacement);
+						this.close();
+					}),
+			);
 	}
 }
 
