@@ -18,6 +18,7 @@ import {
 	getNewAliases,
 	getSafeName,
 	InsertAliasError,
+	SafeNameSettings,
 } from "./safe-name";
 import { FileRenameInfo, getFilesToRename, getRenameReport } from "./report";
 import { Path } from "./utils/path";
@@ -27,6 +28,7 @@ interface SyncSafeSettings {
 	addOriginalAlias: boolean;
 	additionalCharacters: string;
 	forceLowercase: boolean;
+	trimWhitespace: boolean;
 }
 
 const DEFAULT_SETTINGS: SyncSafeSettings = {
@@ -34,6 +36,7 @@ const DEFAULT_SETTINGS: SyncSafeSettings = {
 	addOriginalAlias: true,
 	additionalCharacters: "&+'(),$€ÄäÖöÜüßÀàÉéÈèÇçÂâÊêËëÏïÎîÔôŒœÆæ",
 	forceLowercase: false,
+	trimWhitespace: true,
 };
 
 const renameAllCommandName = "Rename all files to be sync-safe";
@@ -300,11 +303,7 @@ export default class SyncSafePlugin extends Plugin {
 		safeName: string;
 	} {
 		const previousName = file.name;
-		const safeName = getSafeName(
-			file.name,
-			this.settings.additionalCharacters,
-			this.settings.forceLowercase,
-		);
+		const safeName = getSafeName(file.name, this.getSafeNameSettings());
 
 		if (!(file instanceof TFolder) && !(file instanceof TFile)) {
 			throw new Error(
@@ -313,6 +312,14 @@ export default class SyncSafePlugin extends Plugin {
 		}
 
 		return { previousName, safeName };
+	}
+
+	getSafeNameSettings(): SafeNameSettings {
+		return {
+			additionalCharacters: this.settings.additionalCharacters,
+			forceLowercase: this.settings.forceLowercase,
+			trimWhitespace: this.settings.trimWhitespace,
+		};
 	}
 
 	async moveFile(
@@ -382,31 +389,51 @@ class SyncSafeSettingTab extends PluginSettingTab {
 	getSettingDefinitions(): SettingDefinitionItem<keyof SyncSafeSettings>[] {
 		return [
 			{
-				name: "Rename automatically",
-				desc: "If active, all new files will be renamed automatically.",
-				render: (setting) => {
-					setting.addToggle((toggle) =>
-						toggle
-							.setValue(this.plugin.settings.renameAutomatically)
-							.onChange(async (value) => {
-								this.plugin.settings.renameAutomatically =
-									value;
-								await this.plugin.saveSettings();
+				type: "group",
+				heading: "Renaming",
+				items: [
+					{
+						name: "Rename automatically",
+						desc: "If active, all new files will be renamed automatically.",
+						render: (setting) => {
+							setting.addToggle((toggle) =>
+								toggle
+									.setValue(
+										this.plugin.settings
+											.renameAutomatically,
+									)
+									.onChange(async (value) => {
+										this.plugin.settings.renameAutomatically =
+											value;
+										await this.plugin.saveSettings();
 
-								this.plugin.updateRenameCallbacks();
-							}),
-					);
-				},
+										this.plugin.updateRenameCallbacks();
+									}),
+							);
+						},
+					},
+					{
+						name: "Keep original name as alias",
+						desc: "When a file name is rewritten, the original file name (without file extension) is added as an alias so that it can still be used to link to the file. If the file name is already safe, no alias will be added.",
+						control: { type: "toggle", key: "addOriginalAlias" },
+					},
+				],
 			},
 			{
-				name: "Keep original name as alias",
-				desc: "When a file name is rewritten, the original file name (without file extension) is added as an alias so that it can still be used to link to the file. If the file name is already safe, no alias will be added.",
-				control: { type: "toggle", key: "addOriginalAlias" },
-			},
-			{
-				name: "Lowercase",
-				desc: "If active, converts all uppercase letters to lowercase.",
-				control: { type: "toggle", key: "forceLowercase" },
+				type: "group",
+				heading: "Cleaning up",
+				items: [
+					{
+						name: "Lowercase",
+						desc: "If active, converts all uppercase letters to lowercase.",
+						control: { type: "toggle", key: "forceLowercase" },
+					},
+					{
+						name: "Trim whitespace",
+						desc: "If active, ensures there are no spaces or similar at the start and end of the name.",
+						control: { type: "toggle", key: "trimWhitespace" },
+					},
+				],
 			},
 			{
 				name: "Allowed special characters",

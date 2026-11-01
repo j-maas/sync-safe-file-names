@@ -2,12 +2,20 @@ import { failure, Result, success } from "./utils/result";
 
 export const baseCharacters = "-a-zA-Z0-9._ ";
 
+export type SafeNameSettings = {
+	additionalCharacters: string;
+	forceLowercase: boolean;
+	trimWhitespace: boolean;
+};
+
 export function getSafeName(
 	rawFileName: string,
-	additionalCharacters = "",
-	forceLowercase = false,
+	settings: SafeNameSettings,
 ): string {
-	const safeAdditionalCharacters = additionalCharacters.replace(/[[\]]/g, "");
+	const safeAdditionalCharacters = settings.additionalCharacters.replace(
+		/[[\]]/g,
+		"",
+	);
 	const regexp = new RegExp(
 		`[^${baseCharacters}${safeAdditionalCharacters}]`,
 		"g",
@@ -15,7 +23,7 @@ export function getSafeName(
 
 	let result = rawFileName;
 
-	if (forceLowercase) {
+	if (settings.forceLowercase) {
 		result = result.toLocaleLowerCase();
 	}
 
@@ -27,8 +35,11 @@ export function getSafeName(
 		// Replace curled quotes with straight quotes.
 		.replace(/[""]/g, '"')
 		// Replace unkown characters.
-		.replace(regexp, "-")
-		.trim();
+		.replace(regexp, "-");
+
+	if (settings.trimWhitespace) {
+		result = result.trim();
+	}
 
 	return result;
 }
