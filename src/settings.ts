@@ -1,0 +1,65 @@
+import * as z from "zod";
+
+const SyncSafeSettings = z.compile(
+	z.object({
+		version: z.literal(2),
+		renameAutomatically: z.boolean(),
+		addOriginalAlias: z.boolean(),
+		additionalCharacters: z.string(),
+		forceLowercase: z.boolean(),
+		trimWhitespace: z.boolean(),
+	}),
+);
+
+export type SyncSafeSettings = z.infer<typeof SyncSafeSettings>;
+
+const DEFAULT_SETTINGS: SyncSafeSettings = {
+	version: 2,
+	renameAutomatically: true,
+	addOriginalAlias: true,
+	additionalCharacters: "&+'(),$€ÄäÖöÜüßÀàÉéÈèÇçÂâÊêËëÏïÎîÔôŒœÆæ",
+	forceLowercase: false,
+	trimWhitespace: true,
+};
+
+export function mergeIntoDefaultSettings(
+	settings: Partial<SyncSafeSettings>,
+): SyncSafeSettings {
+	return Object.assign({}, DEFAULT_SETTINGS, settings);
+}
+
+export function migrateLoadedSettings(
+	loadedSettings: unknown,
+): SyncSafeSettings {
+	if (loadedSettings === undefined || loadedSettings === null) {
+		return DEFAULT_SETTINGS;
+	}
+
+	if (SyncSafeSettings.validate(loadedSettings)) {
+		return loadedSettings;
+	} else if (SyncSafeSettingsV1.validate(loadedSettings)) {
+		return migrateSettings(loadedSettings);
+	}
+
+	// Could not parse the settings under a known schema.
+	return DEFAULT_SETTINGS;
+}
+
+function migrateSettings(settings: SyncSafeSettingsV1): SyncSafeSettings {
+	return {
+		...settings,
+		version: 2,
+	};
+}
+
+const SyncSafeSettingsV1 = z.compile(
+	z.object({
+		renameAutomatically: z.boolean(),
+		addOriginalAlias: z.boolean(),
+		additionalCharacters: z.string(),
+		forceLowercase: z.boolean(),
+		trimWhitespace: z.boolean(),
+	}),
+);
+
+type SyncSafeSettingsV1 = z.infer<typeof SyncSafeSettingsV1>;

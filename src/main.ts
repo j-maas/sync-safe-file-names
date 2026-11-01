@@ -22,22 +22,7 @@ import {
 } from "./safe-name";
 import { FileRenameInfo, getFilesToRename, getRenameReport } from "./report";
 import { Path } from "./utils/path";
-
-interface SyncSafeSettings {
-	renameAutomatically: boolean;
-	addOriginalAlias: boolean;
-	additionalCharacters: string;
-	forceLowercase: boolean;
-	trimWhitespace: boolean;
-}
-
-const DEFAULT_SETTINGS: SyncSafeSettings = {
-	renameAutomatically: true,
-	addOriginalAlias: true,
-	additionalCharacters: "&+'(),$€ÄäÖöÜüßÀàÉéÈèÇçÂâÊêËëÏïÎîÔôŒœÆæ",
-	forceLowercase: false,
-	trimWhitespace: true,
-};
+import { migrateLoadedSettings, SyncSafeSettings } from "./settings";
 
 const renameAllCommandName = "Rename all files to be sync-safe";
 const reportCommandName = "Insert report of all unsafe file names";
@@ -135,11 +120,8 @@ export default class SyncSafePlugin extends Plugin {
 	onunload() {}
 
 	async loadSettings() {
-		this.settings = Object.assign(
-			{},
-			DEFAULT_SETTINGS,
-			(await this.loadData()) as SyncSafeSettings,
-		);
+		const loadedSettings = (await this.loadData()) as SyncSafeSettings;
+		this.settings = migrateLoadedSettings(loadedSettings);
 	}
 
 	async saveSettings() {
