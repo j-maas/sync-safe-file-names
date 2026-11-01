@@ -44,9 +44,6 @@ export function getSafeName(
 	return result;
 }
 
-/**
- * Mutates the frontmatter.
- */
 export function getNewAliases(
 	existingAliases: unknown,
 	newAlias: string,

@@ -146,14 +146,14 @@ export default class SyncSafePlugin extends Plugin {
 		await this.saveData(this.settings);
 	}
 
-	async onRename(file: TAbstractFile) {
-		await this.renameSingleFileSilently(file);
-	}
-
 	onCreate(file: TAbstractFile) {
 		window.setTimeout(() => {
 			this.renameSingleFileSilently(file).catch(console.error);
 		}, 100);
+	}
+
+	async onRename(file: TAbstractFile) {
+		await this.renameSingleFileSilently(file);
 	}
 
 	async renameSingleFileSilently(file: TAbstractFile) {
@@ -302,14 +302,14 @@ export default class SyncSafePlugin extends Plugin {
 		previousName: string;
 		safeName: string;
 	} {
-		const previousName = file.name;
-		const safeName = getSafeName(file.name, this.getSafeNameSettings());
-
 		if (!(file instanceof TFolder) && !(file instanceof TFile)) {
 			throw new Error(
 				"Unknown file type. File is neither folder nor file.",
 			);
 		}
+
+		const previousName = file.name;
+		const safeName = getSafeName(file.name, this.getSafeNameSettings());
 
 		return { previousName, safeName };
 	}
