@@ -442,20 +442,30 @@ class SyncSafeSettingTab extends PluginSettingTab {
 				],
 			},
 			{
-				type: "group",
-				heading: "Cleaning up",
-				items: [
-					{
-						name: "Lowercase",
-						desc: "If active, converts all uppercase letters to lowercase.",
-						control: { type: "toggle", key: "forceLowercase" },
+				type: "list",
+				heading: "Recommended replacements",
+				desc: "These are the recommended replacements to make your files sync-safe. You choose which of these you want to toggle on.",
+				items: this.plugin.settings.systemReplacements.map(
+					(replacement) => {
+						return {
+							name: replacement.name,
+							desc: `Replace ${replacement.characters} with what you enter here:`,
+							render: (setting) => {
+								setting
+									.addText((text) => {
+										text.setValue(
+											replacement.replacement,
+										).onChange((value) => {});
+									})
+									.addToggle((toggle) =>
+										toggle
+											.setValue(replacement.active)
+											.onChange(async (value) => {}),
+									);
+							},
+						};
 					},
-					{
-						name: "Trim whitespace",
-						desc: "If active, ensures there are no spaces or similar at the start and end of the name.",
-						control: { type: "toggle", key: "trimWhitespace" },
-					},
-				],
+				),
 			},
 			{
 				type: "list",
@@ -499,7 +509,7 @@ class SyncSafeSettingTab extends PluginSettingTab {
 				items: this.plugin.settings.replacements.map(
 					(replacement, index) => {
 						return {
-							name: `${replacement.characters} → ${replacement.replacement}`,
+							name: `Replace ${replacement.characters} with ${replacement.replacement}`,
 							render: (setting) => {
 								setting.addButton((button) =>
 									button
@@ -527,6 +537,22 @@ class SyncSafeSettingTab extends PluginSettingTab {
 						};
 					},
 				),
+			},
+			{
+				type: "group",
+				heading: "Cleaning up",
+				items: [
+					{
+						name: "Lowercase",
+						desc: "If active, converts all uppercase letters to lowercase.",
+						control: { type: "toggle", key: "forceLowercase" },
+					},
+					{
+						name: "Trim whitespace",
+						desc: "If active, ensures there are no spaces or similar at the start and end of the name.",
+						control: { type: "toggle", key: "trimWhitespace" },
+					},
+				],
 			},
 		];
 	}

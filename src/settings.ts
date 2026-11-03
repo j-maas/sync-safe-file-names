@@ -1,23 +1,60 @@
 import * as z from "zod";
 import { LiteralReplacementSerialized } from "./replacement";
 
+export const SystemReplacement = z.object({
+	id: z.string(),
+	name: z.string(),
+	characters: z.string(),
+	replacement: z.string(),
+	active: z.boolean(),
+});
+export type SystemReplacement = z.infer<typeof SystemReplacement>;
+
 const SyncSafeSettings = z.compile(
 	z.object({
 		version: z.literal(2),
 		renameAutomatically: z.boolean(),
 		addOriginalAlias: z.boolean(),
+		systemReplacements: z.array(SystemReplacement),
 		replacements: z.array(LiteralReplacementSerialized),
 		forceLowercase: z.boolean(),
 		trimWhitespace: z.boolean(),
 		previousSettings: z.unknown().optional(),
 	}),
 );
-
 export type SyncSafeSettings = z.infer<typeof SyncSafeSettings>;
+
+export const osReplacementId = "os";
+export const quotesReplacementId = "quotes";
+export const dashesReplacementId = "dashes";
+export const RECOMMENDED_REPLACEMENTS: SystemReplacement[] = [
+	{
+		id: osReplacementId,
+		name: "Operating system compatibility",
+		characters: '<>:"/\\|?*',
+		replacement: "-",
+		active: true,
+	},
+	{
+		id: quotesReplacementId,
+		name: "Quotes",
+		characters: "“”‘’«»„‚",
+		replacement: "'",
+		active: true,
+	},
+	{
+		id: dashesReplacementId,
+		name: "Dashes",
+		characters: "—–",
+		replacement: "-",
+		active: true,
+	},
+];
 
 export const DEFAULT_SETTINGS: SyncSafeSettings = {
 	version: 2,
 	renameAutomatically: true,
+	systemReplacements: RECOMMENDED_REPLACEMENTS,
 	replacements: [],
 	addOriginalAlias: true,
 	forceLowercase: false,
@@ -54,6 +91,7 @@ function migrateSettings(settings: SyncSafeSettingsV1): SyncSafeSettings {
 	return {
 		...settings,
 		version: 2,
+		systemReplacements: RECOMMENDED_REPLACEMENTS,
 		replacements: [],
 	};
 }
