@@ -368,6 +368,50 @@ class SyncSafeSettingTab extends PluginSettingTab {
 		return [
 			{
 				type: "group",
+				heading: "Invalid settings",
+				visible: () =>
+					this.plugin.settings.previousSettings !== undefined,
+				items: [
+					{
+						name: "Previous settings",
+						desc: "The settings I loaded were not valid and I have used default settings above. This is probably a bug. Your previous settings are listed here so you can try to manually set them again.",
+						render: (setting) => {
+							setting.addTextArea((textarea) => {
+								textarea
+									.setValue(
+										JSON.stringify(
+											this.plugin.settings
+												.previousSettings,
+											undefined,
+											2,
+										),
+									)
+									.inputEl.setAttr("rows", 4);
+							});
+						},
+					},
+					{
+						name: "Delete",
+						desc: "After you have reinstated your settings, delete this; there is nothing else you can do with it.",
+						render: (setting) => {
+							setting.addButton((button) =>
+								button
+									.setButtonText("Delete")
+									.setDestructive()
+									.setCta()
+									.onClick(async () => {
+										this.plugin.settings.previousSettings =
+											undefined;
+										await this.plugin.saveSettings();
+										this.update();
+									}),
+							);
+						},
+					},
+				],
+			},
+			{
+				type: "group",
 				heading: "Renaming",
 				items: [
 					{
@@ -483,50 +527,6 @@ class SyncSafeSettingTab extends PluginSettingTab {
 						};
 					},
 				),
-			},
-			{
-				type: "group",
-				heading: "Invalid settings",
-				visible: () =>
-					this.plugin.settings.previousSettings !== undefined,
-				items: [
-					{
-						name: "Previous settings",
-						desc: "The settings I loaded were not valid and I have used default settings above. This is probably a bug. Your previous settings are listed here so you can try to manually set them again.",
-						render: (setting) => {
-							setting.addTextArea((textarea) => {
-								textarea
-									.setValue(
-										JSON.stringify(
-											this.plugin.settings
-												.previousSettings,
-											undefined,
-											2,
-										),
-									)
-									.inputEl.setAttr("rows", 4);
-							});
-						},
-					},
-					{
-						name: "Delete",
-						desc: "After you have reinstated your settings, delete this; there is nothing else you can do with it.",
-						render: (setting) => {
-							setting.addButton((button) =>
-								button
-									.setButtonText("Delete")
-									.setDestructive()
-									.setCta()
-									.onClick(async () => {
-										this.plugin.settings.previousSettings =
-											undefined;
-										await this.plugin.saveSettings();
-										this.update();
-									}),
-							);
-						},
-					},
-				],
 			},
 		];
 	}
