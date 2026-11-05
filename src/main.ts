@@ -22,6 +22,7 @@ import {
 import { FileRenameInfo, getFilesToRename, getRenameReport } from "./report";
 import { Path } from "./utils/path";
 import { migrateLoadedSettings, SyncSafeSettings } from "./settings";
+import { LiteralReplacement, Replacement } from "./replacement";
 
 const renameAllCommandName = "Rename all files to be sync-safe";
 const reportCommandName = "Insert report of all unsafe file names";
@@ -178,16 +179,38 @@ export default class SyncSafePlugin extends Plugin {
 		const allFiles = this.app.vault.getFiles();
 		const report = await getRenameReport(
 			allFiles,
+			this.getReplacements(),
 			this.getSafeNameSettings(),
 		);
 
 		editor.replaceRange(report, editor.getCursor());
 	}
 
+	getReplacements(): Replacement[] {
+		const system = this.settings.systemReplacements
+			.filter((replacement) => replacement.active)
+			.map((replacement) =>
+				LiteralReplacement.from(
+					replacement.characters,
+					replacement.replacement,
+				),
+			);
+
+		const custom = this.settings.replacements.map((replacement) =>
+			LiteralReplacement.from(
+				replacement.characters,
+				replacement.replacement,
+			),
+		);
+
+		return system.concat(custom);
+	}
+
 	async triggerRenamingAllFiles() {
 		const allFiles = this.app.vault.getFiles();
 		const { filesToRename, conflictingFiles } = await getFilesToRename(
 			allFiles,
+			this.getReplacements(),
 			this.getSafeNameSettings(),
 		);
 
@@ -288,7 +311,11 @@ export default class SyncSafePlugin extends Plugin {
 		}
 
 		const previousName = file.name;
-		const safeName = getSafeName(file.name, this.getSafeNameSettings());
+		const safeName = getSafeName(
+			file.name,
+			this.getReplacements(),
+			this.getSafeNameSettings(),
+		);
 
 		return { previousName, safeName };
 	}
@@ -455,12 +482,37 @@ class SyncSafeSettingTab extends PluginSettingTab {
 									.addText((text) => {
 										text.setValue(
 											replacement.replacement,
-										).onChange((value) => {});
+										).onChange(async (value) => {
+											const index =
+												this.plugin.settings.systemReplacements.findIndex(
+													(r) =>
+														r.id === replacement.id,
+												);
+											this.plugin.settings.systemReplacements[
+												index
+											].replacement = value;
+
+											await this.plugin.saveSettings();
+											this.update();
+										});
 									})
 									.addToggle((toggle) =>
 										toggle
 											.setValue(replacement.active)
-											.onChange(async (value) => {}),
+											.onChange(async (value) => {
+												const index =
+													this.plugin.settings.systemReplacements.findIndex(
+														(r) =>
+															r.id ===
+															replacement.id,
+													);
+												this.plugin.settings.systemReplacements[
+													index
+												].active = value;
+
+												await this.plugin.saveSettings();
+												this.update();
+											}),
 									);
 							},
 						};

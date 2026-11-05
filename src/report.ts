@@ -2,13 +2,16 @@ import { TFile } from "obsidian";
 import { Path } from "./utils/path";
 import { getSafeName, SafeNameSettings } from "./safe-name";
 import { PathMap } from "./utils/pathMap";
+import { Replacement } from "./replacement";
 
 export async function getRenameReport(
 	allFiles: TFile[],
+	replacements: Replacement[],
 	safeNameSettings: SafeNameSettings,
 ): Promise<string> {
 	const { filesToRename, conflictingFiles } = await getFilesToRename(
 		allFiles,
+		replacements,
 		safeNameSettings,
 	);
 
@@ -47,6 +50,7 @@ export async function getRenameReport(
 
 export async function getFilesToRename(
 	allFiles: TFile[],
+	replacements: Replacement[],
 	safeNameSettings: SafeNameSettings,
 ): Promise<FileRenameResult> {
 	const pathMap = PathMap.fromFiles(allFiles);
@@ -55,7 +59,7 @@ export async function getFilesToRename(
 	let conflictingFiles: FileConflictInfo[] = [];
 
 	allFiles.forEach((file) => {
-		const safeName = getSafeName(file.name, safeNameSettings);
+		const safeName = getSafeName(file.name, replacements, safeNameSettings);
 		const isAlreadySafe = file.name === safeName;
 
 		if (isAlreadySafe) {

@@ -1,21 +1,21 @@
 import * as z from "zod";
 import { LiteralReplacementSerialized } from "./replacement";
 
-export const SystemReplacement = z.object({
+export const SystemReplacementSetting = z.object({
 	id: z.string(),
 	name: z.string(),
 	characters: z.string(),
 	replacement: z.string(),
 	active: z.boolean(),
 });
-export type SystemReplacement = z.infer<typeof SystemReplacement>;
+export type SystemReplacementSetting = z.infer<typeof SystemReplacementSetting>;
 
 const SyncSafeSettings = z.compile(
 	z.object({
 		version: z.literal(2),
 		renameAutomatically: z.boolean(),
 		addOriginalAlias: z.boolean(),
-		systemReplacements: z.array(SystemReplacement),
+		systemReplacements: z.array(SystemReplacementSetting),
 		replacements: z.array(LiteralReplacementSerialized),
 		forceLowercase: z.boolean(),
 		trimWhitespace: z.boolean(),
@@ -27,7 +27,7 @@ export type SyncSafeSettings = z.infer<typeof SyncSafeSettings>;
 export const osReplacementId = "os";
 export const quotesReplacementId = "quotes";
 export const dashesReplacementId = "dashes";
-export const RECOMMENDED_REPLACEMENTS: SystemReplacement[] = [
+export const recommendedReplacementSettings: SystemReplacementSetting[] = [
 	{
 		id: osReplacementId,
 		name: "Operating system compatibility",
@@ -51,10 +51,10 @@ export const RECOMMENDED_REPLACEMENTS: SystemReplacement[] = [
 	},
 ];
 
-export const DEFAULT_SETTINGS: SyncSafeSettings = {
+export const defaultSettings: SyncSafeSettings = {
 	version: 2,
 	renameAutomatically: true,
-	systemReplacements: RECOMMENDED_REPLACEMENTS,
+	systemReplacements: recommendedReplacementSettings,
 	replacements: [],
 	addOriginalAlias: true,
 	forceLowercase: false,
@@ -64,14 +64,14 @@ export const DEFAULT_SETTINGS: SyncSafeSettings = {
 export function mergeIntoDefaultSettings(
 	settings: Partial<SyncSafeSettings>,
 ): SyncSafeSettings {
-	return Object.assign({}, DEFAULT_SETTINGS, settings);
+	return Object.assign({}, defaultSettings, settings);
 }
 
 export function migrateLoadedSettings(
 	loadedSettings: unknown,
 ): SyncSafeSettings {
 	if (loadedSettings === undefined || loadedSettings === null) {
-		return DEFAULT_SETTINGS;
+		return defaultSettings;
 	}
 
 	if (SyncSafeSettings.validate(loadedSettings)) {
@@ -82,7 +82,7 @@ export function migrateLoadedSettings(
 
 	// Could not parse the settings under a known schema.
 	return {
-		...DEFAULT_SETTINGS,
+		...defaultSettings,
 		previousSettings: loadedSettings,
 	};
 }
@@ -91,7 +91,7 @@ function migrateSettings(settings: SyncSafeSettingsV1): SyncSafeSettings {
 	return {
 		...settings,
 		version: 2,
-		systemReplacements: RECOMMENDED_REPLACEMENTS,
+		systemReplacements: recommendedReplacementSettings,
 		replacements: [],
 	};
 }

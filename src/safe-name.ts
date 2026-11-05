@@ -1,3 +1,4 @@
+import { Replacement } from "./replacement";
 import { failure, Result, success } from "./utils/result";
 
 export const baseCharacters = "-a-zA-Z0-9._ ";
@@ -9,29 +10,18 @@ export type SafeNameSettings = {
 
 export function getSafeName(
 	rawFileName: string,
+	replacements: Replacement[],
 	settings: SafeNameSettings,
 ): string {
-	const safeAdditionalCharacters = "";
-	const regexp = new RegExp(
-		`[^${baseCharacters}${safeAdditionalCharacters}]`,
-		"g",
-	);
-
 	let result = rawFileName;
+
+	replacements.forEach((replacement) => {
+		result = replacement.replace(result);
+	});
 
 	if (settings.forceLowercase) {
 		result = result.toLocaleLowerCase();
 	}
-
-	result = result
-		// Replace dashes with hyphen.
-		.replace(/[–—]/g, "-")
-		// Replace apostrophe with single quote.
-		.replace(/'/g, "'")
-		// Replace curled quotes with straight quotes.
-		.replace(/[""]/g, '"')
-		// Replace unkown characters.
-		.replace(regexp, "-");
 
 	if (settings.trimWhitespace) {
 		result = result.trim();
