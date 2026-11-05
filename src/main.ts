@@ -476,7 +476,7 @@ class SyncSafeSettingTab extends PluginSettingTab {
 					(replacement) => {
 						return {
 							name: replacement.name,
-							desc: `Replace ${replacement.characters} with what you enter here:`,
+							desc: `Replace any of ${replacement.characters} with what you enter here:`,
 							render: (setting) => {
 								setting
 									.addText((text) => {
@@ -561,7 +561,7 @@ class SyncSafeSettingTab extends PluginSettingTab {
 				items: this.plugin.settings.replacements.map(
 					(replacement, index) => {
 						return {
-							name: `Replace ${replacement.characters} with ${replacement.replacement}`,
+							name: `Replace any ${replacement.characters.length > 1 ? "of" : ""} ${replacement.characters} with ${replacement.replacement}`,
 							render: (setting) => {
 								setting.addButton((button) =>
 									button
