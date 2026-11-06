@@ -16,7 +16,12 @@ const SyncSafeSettings = z.compile(
 		renameAutomatically: z.boolean(),
 		addOriginalAlias: z.boolean(),
 		systemReplacements: z.array(SystemReplacementSetting),
-		replacements: z.array(LiteralReplacementSerialized),
+		customReplacements: z.array(
+			z.object({
+				replacement: LiteralReplacementSerialized,
+				active: z.boolean(),
+			}),
+		),
 		forceLowercase: z.boolean(),
 		trimWhitespace: z.boolean(),
 		previousSettings: z.unknown().optional(),
@@ -55,7 +60,7 @@ export const defaultSettings: SyncSafeSettings = {
 	version: 2,
 	renameAutomatically: true,
 	systemReplacements: recommendedReplacementSettings,
-	replacements: [],
+	customReplacements: [],
 	addOriginalAlias: true,
 	forceLowercase: false,
 	trimWhitespace: true,
@@ -92,7 +97,7 @@ function migrateSettings(settings: SyncSafeSettingsV1): SyncSafeSettings {
 		...settings,
 		version: 2,
 		systemReplacements: recommendedReplacementSettings,
-		replacements: [],
+		customReplacements: [],
 	};
 }
 

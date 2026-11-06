@@ -196,12 +196,14 @@ export default class SyncSafePlugin extends Plugin {
 				),
 			);
 
-		const custom = this.settings.replacements.map((replacement) =>
-			LiteralReplacement.from(
-				replacement.characters,
-				replacement.replacement,
-			),
-		);
+		const custom = this.settings.customReplacements
+			.filter((r) => r.active)
+			.map((r) =>
+				LiteralReplacement.from(
+					r.replacement.characters,
+					r.replacement.replacement,
+				),
+			);
 
 		return system.concat(custom);
 	}
@@ -540,9 +542,12 @@ class SyncSafeSettingTab extends PluginSettingTab {
 							"",
 							true,
 							async (c, r) => {
-								this.plugin.settings.replacements.push({
-									characters: c,
-									replacement: r,
+								this.plugin.settings.customReplacements.push({
+									replacement: {
+										characters: c,
+										replacement: r,
+									},
+									active: true,
 								});
 								await this.plugin.saveSettings();
 								this.update();
@@ -551,7 +556,8 @@ class SyncSafeSettingTab extends PluginSettingTab {
 				},
 				// eslint-disable-next-line @typescript-eslint/no-misused-promises -- The official documentation calls for this: https://docs.obsidian.md/Plugins/User+interface/Settings#Lists
 				onReorder: async (oldIndex, newIndex) => {
-					const replacements = this.plugin.settings.replacements;
+					const replacements =
+						this.plugin.settings.customReplacements;
 
 					let [moved] = replacements.splice(oldIndex, 1);
 					replacements.splice(newIndex, 0, moved);
@@ -561,11 +567,11 @@ class SyncSafeSettingTab extends PluginSettingTab {
 				},
 				// eslint-disable-next-line @typescript-eslint/no-misused-promises -- The official documentation calls for this: https://docs.obsidian.md/Plugins/User+interface/Settings#Lists
 				onDelete: async (index) => {
-					this.plugin.settings.replacements.splice(index, 1);
+					this.plugin.settings.customReplacements.splice(index, 1);
 					await this.plugin.saveSettings();
 					this.update();
 				},
-				items: this.plugin.settings.replacements.map(
+				items: this.plugin.settings.customReplacements.map(
 					(replacement, index) => {
 						return {
 							// We overwrite the name in the settings, but it is required here by the type.
@@ -576,13 +582,28 @@ class SyncSafeSettingTab extends PluginSettingTab {
 										getReplacementDescription({
 											beforeChars:
 												"If active, replaces any ",
-											chars: replacement.characters,
+											chars: replacement.replacement
+												.characters,
 											betweenCharsAndReplacement:
 												" with ",
 											replacement:
-												replacement.replacement,
+												replacement.replacement
+													.replacement,
 											afterReplacement: ".",
 										}),
+									)
+									.addToggle((toggle) =>
+										toggle
+											.setValue(
+												this.plugin.settings
+													.customReplacements[index]
+													.active,
+											)
+											.onChange((value) => {
+												this.plugin.settings.customReplacements[
+													index
+												].active = value;
+											}),
 									)
 									.addButton((button) =>
 										button
@@ -590,13 +611,15 @@ class SyncSafeSettingTab extends PluginSettingTab {
 											.onClick(async () => {
 												new EditReplacementModal(
 													this.app,
-													replacement.characters,
-													replacement.replacement,
+													replacement.replacement
+														.characters,
+													replacement.replacement
+														.replacement,
 													false,
 													async (c, r) => {
-														this.plugin.settings.replacements[
+														this.plugin.settings.customReplacements[
 															index
-														] = {
+														].replacement = {
 															characters: c,
 															replacement: r,
 														};
