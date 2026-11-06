@@ -476,9 +476,17 @@ class SyncSafeSettingTab extends PluginSettingTab {
 					(replacement) => {
 						return {
 							name: replacement.name,
-							desc: `Replace any of ${replacement.characters} with what you enter here:`,
 							render: (setting) => {
 								setting
+									.setDesc(
+										getRecommendedReplacementDescription({
+											beforeChars:
+												"If active, replaces any ",
+											chars: replacement.characters,
+											afterChars:
+												" with what you enter here:",
+										}),
+									)
 									.addText((text) => {
 										text.setValue(
 											replacement.replacement,
@@ -545,9 +553,8 @@ class SyncSafeSettingTab extends PluginSettingTab {
 				onReorder: async (oldIndex, newIndex) => {
 					const replacements = this.plugin.settings.replacements;
 
-					const temp = replacements[oldIndex];
-					replacements[oldIndex] = replacements[newIndex];
-					replacements[newIndex] = temp;
+					let [moved] = replacements.splice(oldIndex, 1);
+					replacements.splice(newIndex, 0, moved);
 
 					await this.plugin.saveSettings();
 					this.update();
@@ -561,30 +568,44 @@ class SyncSafeSettingTab extends PluginSettingTab {
 				items: this.plugin.settings.replacements.map(
 					(replacement, index) => {
 						return {
-							name: `Replace any ${replacement.characters.length > 1 ? "of" : ""} ${replacement.characters} with ${replacement.replacement}`,
+							// We overwrite the name in the settings, but it is required here by the type.
+							name: `Replacement ${index + 1}`,
 							render: (setting) => {
-								setting.addButton((button) =>
-									button
-										.setButtonText("Edit")
-										.onClick(async () => {
-											new EditReplacementModal(
-												this.app,
-												replacement.characters,
+								setting
+									.setDesc(
+										getReplacementDescription({
+											beforeChars:
+												"If active, replaces any ",
+											chars: replacement.characters,
+											betweenCharsAndReplacement:
+												" with ",
+											replacement:
 												replacement.replacement,
-												false,
-												async (c, r) => {
-													this.plugin.settings.replacements[
-														index
-													] = {
-														characters: c,
-														replacement: r,
-													};
-													await this.plugin.saveSettings();
-													this.update();
-												},
-											).open();
+											afterReplacement: ".",
 										}),
-								);
+									)
+									.addButton((button) =>
+										button
+											.setButtonText("Edit")
+											.onClick(async () => {
+												new EditReplacementModal(
+													this.app,
+													replacement.characters,
+													replacement.replacement,
+													false,
+													async (c, r) => {
+														this.plugin.settings.replacements[
+															index
+														] = {
+															characters: c,
+															replacement: r,
+														};
+														await this.plugin.saveSettings();
+														this.update();
+													},
+												).open();
+											}),
+									);
 							},
 						};
 					},
@@ -608,6 +629,69 @@ class SyncSafeSettingTab extends PluginSettingTab {
 			},
 		];
 	}
+}
+
+function getRecommendedReplacementDescription(text: {
+	beforeChars: string;
+	chars: string;
+	afterChars: string;
+}): DocumentFragment {
+	const descriptionFragment = createFragment();
+	descriptionFragment.appendText(text.beforeChars);
+	descriptionFragment.append(getCharsFragment(text.chars));
+	descriptionFragment.appendText(text.afterChars);
+
+	return descriptionFragment;
+}
+
+function getReplacementDescription(text: {
+	beforeChars: string;
+	chars: string;
+	betweenCharsAndReplacement: string;
+	replacement: string;
+	afterReplacement: string;
+}): DocumentFragment {
+	const descriptionFragment = createFragment();
+	descriptionFragment.appendText(text.beforeChars);
+	descriptionFragment.append(getCharsFragment(text.chars));
+	descriptionFragment.appendText(text.betweenCharsAndReplacement);
+	descriptionFragment.append(getReplacementFragment(text.replacement));
+	descriptionFragment.appendText(text.afterReplacement);
+
+	return descriptionFragment;
+}
+
+function getCharsFragment(characters: string): DocumentFragment {
+	// We want to split by graphemes to treat e.g. emojis as a single unit.
+	const segmenter = new Intl.Segmenter(undefined, {
+		granularity: "grapheme",
+	});
+	const chars = Array.from(segmenter.segment(characters), (s) => s.segment);
+
+	const charsFragement = createFragment();
+
+	const maxCharsToDisplay = 10;
+	chars.slice(0, maxCharsToDisplay).forEach((character) => {
+		charsFragement.append(
+			createSpan({ cls: "sync-safe-character", text: character }),
+		);
+	});
+
+	if (chars.length > maxCharsToDisplay) {
+		const difference = chars.length - maxCharsToDisplay;
+		charsFragement.appendText(` +${difference} more`);
+	}
+
+	return charsFragement;
+}
+
+function getReplacementFragment(replacement: string): DocumentFragment {
+	const replFragment = createFragment();
+	replFragment.createSpan({
+		cls: "sync-safe-replacement",
+		text: replacement,
+	});
+	return replFragment;
 }
 
 class EditReplacementModal extends Modal {
