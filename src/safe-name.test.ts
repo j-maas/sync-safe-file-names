@@ -1,5 +1,10 @@
 import { describe, expect, test } from "@jest/globals";
-import { getNewAliases, getSafeName, SafeNameSettings } from "./safe-name";
+import {
+	getNewAliases,
+	getSafeFilename,
+	normalize,
+	SafeNameSettings,
+} from "./safe-name";
 import { failure, success } from "./utils/result";
 import { recommendedReplacementSettings } from "./settings";
 import { LiteralReplacement } from "./replacement";
@@ -13,10 +18,10 @@ const defaultSettings: SafeNameSettings = {
 	trimWhitespace: true,
 };
 
-describe("getSafeName", () => {
+describe("normalize()", () => {
 	test("returns safe name unchanged", () => {
 		const input = "This is a valid filename.md";
-		const result = getSafeName(
+		const result = normalize(
 			input,
 			recommendedReplacements,
 			defaultSettings,
@@ -26,7 +31,7 @@ describe("getSafeName", () => {
 
 	test("replaces unsafe characters", () => {
 		const input = "This is not valid?.md";
-		const result = getSafeName(
+		const result = normalize(
 			input,
 			recommendedReplacements,
 			defaultSettings,
@@ -36,7 +41,7 @@ describe("getSafeName", () => {
 
 	test("sanitizes file name without file extension", () => {
 		const input = "This has no file extension?";
-		const result = getSafeName(
+		const result = normalize(
 			input,
 			recommendedReplacements,
 			defaultSettings,
@@ -46,7 +51,7 @@ describe("getSafeName", () => {
 
 	test("trims outer whitespace", () => {
 		const input = " There is whitespace.md";
-		const result = getSafeName(
+		const result = normalize(
 			input,
 			recommendedReplacements,
 			defaultSettings,
@@ -57,7 +62,7 @@ describe("getSafeName", () => {
 	describe("lowercase", () => {
 		test("lowercases ASCII uppercase when forceLowercase is true", () => {
 			const input = "My File Name";
-			const result = getSafeName(input, recommendedReplacements, {
+			const result = normalize(input, recommendedReplacements, {
 				...defaultSettings,
 				forceLowercase: true,
 			});
@@ -66,7 +71,7 @@ describe("getSafeName", () => {
 
 		test("preserves case when forceLowercase is omitted", () => {
 			const input = "My File Name";
-			const result = getSafeName(
+			const result = normalize(
 				input,
 				recommendedReplacements,
 				defaultSettings,
@@ -76,7 +81,7 @@ describe("getSafeName", () => {
 
 		test("forceLowercase still trims and replaces unsafe characters", () => {
 			const input = " Bad?Name ";
-			const result = getSafeName(input, recommendedReplacements, {
+			const result = normalize(input, recommendedReplacements, {
 				...defaultSettings,
 				forceLowercase: true,
 			});
@@ -85,7 +90,7 @@ describe("getSafeName", () => {
 
 		test("whitespace trimming can be deactivated", () => {
 			const input = " Bad?Name ";
-			const result = getSafeName(input, recommendedReplacements, {
+			const result = normalize(input, recommendedReplacements, {
 				...defaultSettings,
 				trimWhitespace: false,
 			});
@@ -94,12 +99,36 @@ describe("getSafeName", () => {
 
 		test("whitespace trimming can be deactivated while lowercasing", () => {
 			const input = " Bad?Name ";
-			const result = getSafeName(input, recommendedReplacements, {
+			const result = normalize(input, recommendedReplacements, {
 				...defaultSettings,
 				forceLowercase: true,
 				trimWhitespace: false,
 			});
 			expect(result).toBe(" bad-name ");
+		});
+	});
+
+	describe("getSafeFilename()", () => {
+		test("does not rename file extension", () => {
+			const result = getSafeFilename(
+				{ basename: "asdf", extension: "md" },
+				[LiteralReplacement.from("d", "-")],
+				{
+					...defaultSettings,
+				},
+			);
+			expect(result).toBe("as-f.md");
+		});
+
+		test("works without file extension", () => {
+			const result = getSafeFilename(
+				{ basename: "asdf", extension: "" },
+				[LiteralReplacement.from("d", "-")],
+				{
+					...defaultSettings,
+				},
+			);
+			expect(result).toBe("as-f");
 		});
 	});
 });

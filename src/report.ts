@@ -1,6 +1,6 @@
 import { TFile } from "obsidian";
 import { Path } from "./utils/path";
-import { getSafeName, SafeNameSettings } from "./safe-name";
+import { normalize, SafeNameSettings } from "./safe-name";
 import { PathMap } from "./utils/pathMap";
 import { Replacement } from "./replacement";
 
@@ -59,7 +59,7 @@ export async function getFilesToRename(
 	let conflictingFiles: FileConflictInfo[] = [];
 
 	allFiles.forEach((file) => {
-		const safeName = getSafeName(file.name, replacements, safeNameSettings);
+		const safeName = normalize(file.name, replacements, safeNameSettings);
 		const isAlreadySafe = file.name === safeName;
 
 		if (isAlreadySafe) {

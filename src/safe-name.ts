@@ -8,7 +8,21 @@ export type SafeNameSettings = {
 	trimWhitespace: boolean;
 };
 
-export function getSafeName(
+export function getSafeFilename(
+	file: { basename: string; extension: string },
+	replacements: Replacement[],
+	settings: SafeNameSettings,
+) {
+	let safeName = normalize(file.basename, replacements, settings);
+	if (file.extension !== "") {
+		safeName = safeName + "." + file.extension;
+	}
+	return safeName;
+}
+
+export const getSafeFoldername = normalize;
+
+export function normalize(
 	rawFileName: string,
 	replacements: Replacement[],
 	settings: SafeNameSettings,

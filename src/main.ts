@@ -15,9 +15,10 @@ import {
 import { failure, Result, success } from "./utils/result";
 import {
 	getNewAliases,
-	getSafeName,
 	InsertAliasError,
 	SafeNameSettings,
+	getSafeFoldername,
+	getSafeFilename,
 } from "./safe-name";
 import { FileRenameInfo, getFilesToRename, getRenameReport } from "./report";
 import { Path } from "./utils/path";
@@ -266,6 +267,7 @@ export default class SyncSafePlugin extends Plugin {
 		const { previousName, safeName } =
 			this.extractNamesFromAbstractFile(file);
 
+		console.debug(previousName, safeName);
 		if (previousName === safeName) {
 			return success({ alreadySafe: true, previousName });
 		} else {
@@ -306,20 +308,31 @@ export default class SyncSafePlugin extends Plugin {
 		previousName: string;
 		safeName: string;
 	} {
-		if (!(file instanceof TFolder) && !(file instanceof TFile)) {
+		if (file instanceof TFolder) {
+			let previousName = file.name;
+
+			const safeName = getSafeFoldername(
+				file.name,
+				this.getReplacements(),
+				this.getSafeNameSettings(),
+			);
+
+			return { previousName, safeName };
+		} else if (file instanceof TFile) {
+			const previousName = file.name;
+
+			const safeName = getSafeFilename(
+				file,
+				this.getReplacements(),
+				this.getSafeNameSettings(),
+			);
+
+			return { previousName, safeName };
+		} else {
 			throw new Error(
 				"Unknown file type. File is neither folder nor file.",
 			);
 		}
-
-		const previousName = file.name;
-		const safeName = getSafeName(
-			file.name,
-			this.getReplacements(),
-			this.getSafeNameSettings(),
-		);
-
-		return { previousName, safeName };
 	}
 
 	getSafeNameSettings(): SafeNameSettings {
