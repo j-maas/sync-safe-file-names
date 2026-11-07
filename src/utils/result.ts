@@ -1,3 +1,5 @@
+import { expect } from "@jest/globals";
+
 export type Result<Data, Error extends { code: string }> =
 	| Success<Data>
 	| Failure<Error>;
@@ -28,4 +30,22 @@ export function failure<Data, Error extends { code: string }>(
 		success: false,
 		error,
 	};
+}
+
+export function unwrapSuccess<S, E extends { code: string }>(
+	result: Result<S, E>,
+): S {
+	if (result.success) {
+		return result.data;
+	} else {
+		expect(result).toMatchObject({ success: true });
+		// To satisfy TypeScript:
+		return undefined as S;
+	}
+}
+
+export function expectFailure<S, E extends { code: string }>(
+	result: Result<S, E>,
+): void {
+	expect(result).toMatchObject({ success: false });
 }

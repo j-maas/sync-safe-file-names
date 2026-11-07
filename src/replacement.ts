@@ -1,5 +1,6 @@
 import * as z from "zod";
 import { nonEmptyCodec, NonEmptyString } from "./utils/nonEmptyString";
+import { failure, Result, success } from "./utils/result";
 
 export interface Replacement {
 	replace(input: string): string;
@@ -20,6 +21,10 @@ export class LiteralReplacement implements Replacement {
 		return new LiteralReplacement(regex, characters, replacement);
 	}
 
+	replace(input: string): string {
+		return input.replace(this.regex, this.replacement);
+	}
+
 	static deserialize(
 		serialized: LiteralReplacementSerialized,
 	): LiteralReplacement {
@@ -27,10 +32,6 @@ export class LiteralReplacement implements Replacement {
 			serialized.characters,
 			serialized.replacement,
 		);
-	}
-
-	replace(input: string): string {
-		return input.replace(this.regex, this.replacement);
 	}
 
 	serialize(): LiteralReplacementSerialized {
@@ -51,3 +52,38 @@ export const LiteralReplacementSerialized = z.compile(
 export type LiteralReplacementSerialized = z.infer<
 	typeof LiteralReplacementSerialized
 >;
+
+export class RegexReplacement implements Replacement {
+	private constructor(
+		private regex: RegExp,
+		private replacement: string,
+	) {}
+
+	static from(
+		regex: string,
+		replacement: string,
+	): Result<RegexReplacement, CreationError> {
+		try {
+			const r = new RegExp(regex, "g");
+			const repl = new RegexReplacement(r, replacement);
+			return success(repl);
+		} catch (error) {
+			return failure({
+				code: "invalid-regex",
+				data: {
+					regex,
+					error: (error as SyntaxError).message,
+				},
+			});
+		}
+	}
+
+	replace(input: string): string {
+		return input.replaceAll(this.regex, this.replacement);
+	}
+}
+
+export type CreationError = {
+	code: "invalid-regex";
+	data: { regex: string; error: string };
+};
