@@ -503,7 +503,7 @@ class SyncSafeSettingTab extends PluginSettingTab {
 							render: (setting) => {
 								setting
 									.setDesc(
-										getRecommendedReplacementDescription({
+										getDescWithChars({
 											beforeChars:
 												"If active, replaces any ",
 											chars: replSettings.replacement.characters.unpack(),
@@ -556,6 +556,7 @@ class SyncSafeSettingTab extends PluginSettingTab {
 			{
 				type: "list",
 				heading: "Replacements",
+				desc: "Add your own replacements. First, the active recommmended replacements run. Then your active replacements run in the order they are here.",
 				emptyState: "No replacements yet.",
 				addItem: {
 					name: "Add replacement",
@@ -616,17 +617,25 @@ class SyncSafeSettingTab extends PluginSettingTab {
 							render: (setting) => {
 								setting
 									.setDesc(
-										getReplacementDescription({
-											beforeChars:
-												"If active, replaces any ",
-											chars: replSetting.replacement.characters.unpack(),
-											betweenCharsAndReplacement:
-												" with ",
-											replacement:
-												replSetting.replacement
-													.replacement,
-											afterReplacement: ".",
-										}),
+										replSetting.replacement.replacement
+											.length === 0
+											? getDescWithChars({
+													beforeChars:
+														"If active, removes any ",
+													chars: replSetting.replacement.characters.unpack(),
+													afterChars: ".",
+												})
+											: getDescWithCharsAndRepl({
+													beforeChars:
+														"If active, replaces any ",
+													chars: replSetting.replacement.characters.unpack(),
+													betweenCharsAndReplacement:
+														" with ",
+													replacement:
+														replSetting.replacement
+															.replacement,
+													afterReplacement: ".",
+												}),
 									)
 									.addToggle((toggle) =>
 										toggle
@@ -716,7 +725,7 @@ class SyncSafeSettingTab extends PluginSettingTab {
 	}
 }
 
-function getRecommendedReplacementDescription(text: {
+function getDescWithChars(text: {
 	beforeChars: string;
 	chars: string;
 	afterChars: string;
@@ -729,7 +738,7 @@ function getRecommendedReplacementDescription(text: {
 	return descriptionFragment;
 }
 
-function getReplacementDescription(text: {
+function getDescWithCharsAndRepl(text: {
 	beforeChars: string;
 	chars: string;
 	betweenCharsAndReplacement: string;
