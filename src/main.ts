@@ -24,6 +24,8 @@ import { FileRenameInfo, getFilesToRename, getRenameReport } from "./report";
 import { Path } from "./utils/path";
 import { migrateLoadedSettings, SyncSafeSettings } from "./settings";
 import { LiteralReplacement, Replacement } from "./replacement";
+import { NonEmptyString } from "./utils/nonEmptyString";
+import * as z from "zod";
 
 const renameAllCommandName = "Rename all files to be sync-safe";
 const reportCommandName = "Insert report of all unsafe file names";
@@ -121,12 +123,13 @@ export default class SyncSafePlugin extends Plugin {
 	onunload() {}
 
 	async loadSettings() {
-		const loadedSettings = (await this.loadData()) as SyncSafeSettings;
-		this.settings = migrateLoadedSettings(loadedSettings);
+		const loaded: unknown = await this.loadData();
+		this.settings = migrateLoadedSettings(loaded);
 	}
 
 	async saveSettings() {
-		await this.saveData(this.settings);
+		const serialized = z.encode(SyncSafeSettings, this.settings);
+		await this.saveData(serialized);
 	}
 
 	onCreate(file: TAbstractFile) {
@@ -188,25 +191,32 @@ export default class SyncSafePlugin extends Plugin {
 	}
 
 	getReplacements(): Replacement[] {
-		const system = this.settings.systemReplacements
-			.filter((replacement) => replacement.active)
-			.map((replacement) =>
+		const systemReplacements = this.settings.systemReplacements.map(
+			(replSetting) => {
+				return {
+					active: replSetting.active,
+					replacement: replSetting.replacement,
+				};
+			},
+		);
+		const customReplacements = this.settings.customReplacements.map(
+			(replSetting) => {
+				return {
+					active: replSetting.active,
+					replacement: replSetting.replacement,
+				};
+			},
+		);
+		const allReplacements = systemReplacements.concat(customReplacements);
+
+		return allReplacements
+			.filter((replSetting) => replSetting.active)
+			.map((replSetting) =>
 				LiteralReplacement.from(
-					replacement.characters,
-					replacement.replacement,
+					replSetting.replacement.characters,
+					replSetting.replacement.replacement,
 				),
 			);
-
-		const custom = this.settings.customReplacements
-			.filter((r) => r.active)
-			.map((r) =>
-				LiteralReplacement.from(
-					r.replacement.characters,
-					r.replacement.replacement,
-				),
-			);
-
-		return system.concat(custom);
 	}
 
 	async triggerRenamingAllFiles() {
@@ -267,7 +277,6 @@ export default class SyncSafePlugin extends Plugin {
 		const { previousName, safeName } =
 			this.extractNamesFromAbstractFile(file);
 
-		console.debug(previousName, safeName);
 		if (previousName === safeName) {
 			return success({ alreadySafe: true, previousName });
 		} else {
@@ -488,32 +497,34 @@ class SyncSafeSettingTab extends PluginSettingTab {
 				heading: "Recommended replacements",
 				desc: "These are the recommended replacements to make your files sync-safe. You choose which of these you want to toggle on.",
 				items: this.plugin.settings.systemReplacements.map(
-					(replacement) => {
+					(replSettings) => {
 						return {
-							name: replacement.name,
+							name: replSettings.name,
 							render: (setting) => {
 								setting
 									.setDesc(
 										getRecommendedReplacementDescription({
 											beforeChars:
 												"If active, replaces any ",
-											chars: replacement.characters,
+											chars: replSettings.replacement.characters.unpack(),
 											afterChars:
-												" with what you enter here:",
+												" with what you enter in the textbox. If it is empty, they are removed.",
 										}),
 									)
 									.addText((text) => {
 										text.setValue(
-											replacement.replacement,
+											replSettings.replacement
+												.replacement,
 										).onChange(async (value) => {
 											const index =
 												this.plugin.settings.systemReplacements.findIndex(
 													(r) =>
-														r.id === replacement.id,
+														r.id ===
+														replSettings.id,
 												);
 											this.plugin.settings.systemReplacements[
 												index
-											].replacement = value;
+											].replacement.replacement = value;
 
 											await this.plugin.saveSettings();
 											this.update();
@@ -521,13 +532,13 @@ class SyncSafeSettingTab extends PluginSettingTab {
 									})
 									.addToggle((toggle) =>
 										toggle
-											.setValue(replacement.active)
+											.setValue(replSettings.active)
 											.onChange(async (value) => {
 												const index =
 													this.plugin.settings.systemReplacements.findIndex(
 														(r) =>
 															r.id ===
-															replacement.id,
+															replSettings.id,
 													);
 												this.plugin.settings.systemReplacements[
 													index
@@ -553,13 +564,27 @@ class SyncSafeSettingTab extends PluginSettingTab {
 							this.app,
 							"",
 							"",
+							"",
 							true,
-							async (c, r) => {
+							async (result) => {
+								const charsResult = NonEmptyString.fromString(
+									result.characters,
+								);
+
+								if (!charsResult.success) {
+									longNotice(
+										"Could not save replacement, because the characters were empty.",
+									);
+									return;
+								}
+								const nonEmptyChars = charsResult.data;
+
 								this.plugin.settings.customReplacements.push({
 									replacement: {
-										characters: c,
-										replacement: r,
+										characters: nonEmptyChars,
+										replacement: result.replacement,
 									},
+									name: result.name,
 									active: true,
 								});
 								await this.plugin.saveSettings();
@@ -585,22 +610,20 @@ class SyncSafeSettingTab extends PluginSettingTab {
 					this.update();
 				},
 				items: this.plugin.settings.customReplacements.map(
-					(replacement, index) => {
+					(replSetting, index) => {
 						return {
-							// We overwrite the name in the settings, but it is required here by the type.
-							name: `Replacement ${index + 1}`,
+							name: replSetting.name,
 							render: (setting) => {
 								setting
 									.setDesc(
 										getReplacementDescription({
 											beforeChars:
 												"If active, replaces any ",
-											chars: replacement.replacement
-												.characters,
+											chars: replSetting.replacement.characters.unpack(),
 											betweenCharsAndReplacement:
 												" with ",
 											replacement:
-												replacement.replacement
+												replSetting.replacement
 													.replacement,
 											afterReplacement: ".",
 										}),
@@ -624,17 +647,43 @@ class SyncSafeSettingTab extends PluginSettingTab {
 											.onClick(async () => {
 												new EditReplacementModal(
 													this.app,
-													replacement.replacement
-														.characters,
-													replacement.replacement
+													replSetting.name,
+													replSetting.replacement.characters.unpack(),
+													replSetting.replacement
 														.replacement,
 													false,
-													async (c, r) => {
+													async (result) => {
+														const charsResult =
+															NonEmptyString.fromString(
+																result.characters,
+															);
+
+														if (
+															!charsResult.success
+														) {
+															longNotice(
+																"Could not save replacement, because the characters were empty.",
+															);
+															return;
+														}
+														const nonEmptyChars =
+															charsResult.data;
+
 														this.plugin.settings.customReplacements[
 															index
-														].replacement = {
-															characters: c,
-															replacement: r,
+														] = {
+															replacement: {
+																characters:
+																	nonEmptyChars,
+																replacement:
+																	result.replacement,
+															},
+															name: result.name,
+															active: this.plugin
+																.settings
+																.customReplacements[
+																index
+															].active,
 														};
 														await this.plugin.saveSettings();
 														this.update();
@@ -733,13 +782,15 @@ function getReplacementFragment(replacement: string): DocumentFragment {
 class EditReplacementModal extends Modal {
 	constructor(
 		app: App,
+		private readonly name: string,
 		private readonly characters: string,
 		private readonly replacement: string,
 		private readonly isNew: boolean,
-		private readonly onConfirm: (
-			characters: string,
-			replacement: string,
-		) => Promise<void>,
+		private readonly onConfirm: (result: {
+			name: string;
+			characters: string;
+			replacement: string;
+		}) => Promise<void>,
 	) {
 		super(app);
 	}
@@ -751,20 +802,35 @@ class EditReplacementModal extends Modal {
 		}
 		this.setTitle(title);
 
-		let characters = this.characters;
+		let name = this.name;
 		new Setting(this.contentEl)
+			.setName("Name")
+			.setDesc(
+				"Optional, to help you remember what the replacement does.",
+			)
+			.addText((text) => {
+				text.setValue(name).onChange((value) => {
+					name = value;
+				});
+			});
+
+		let characters = this.characters;
+		const charactersSetting = new Setting(this.contentEl)
 			.setName("Characters")
 			.setDesc("The characters to replace.")
 			.addText((text) => {
 				text.setValue(characters).onChange((value) => {
 					characters = value;
+					charactersSetting.setErrorMessage(null);
 				});
 			});
 
 		let replacement = this.replacement;
 		new Setting(this.contentEl)
 			.setName("Replacement")
-			.setDesc("What each character will be replaced by.")
+			.setDesc(
+				"What each character will be replaced by. If empty, each character will be removed.",
+			)
 			.addText((text) => {
 				text.setValue(replacement).onChange((value) => {
 					replacement = value;
@@ -780,7 +846,15 @@ class EditReplacementModal extends Modal {
 					.setButtonText("Add")
 					.setCta()
 					.onClick(async () => {
-						await this.onConfirm(characters, replacement);
+						const result = NonEmptyString.fromString(characters);
+						if (!result.success) {
+							charactersSetting.setErrorMessage(
+								"Characters cannot be empty, you need to add at least one character.",
+							);
+							return;
+						}
+
+						await this.onConfirm({ name, characters, replacement });
 						this.close();
 					}),
 			);

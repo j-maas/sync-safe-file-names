@@ -3,6 +3,7 @@ import {
 	defaultSettings,
 	migrateLoadedSettings,
 	recommendedReplacementSettings,
+	SyncSafeSettings,
 } from "./settings";
 
 describe("SyncSafeSettings", () => {
@@ -20,17 +21,18 @@ describe("SyncSafeSettings", () => {
 		});
 
 		test("passes valid settings through", () => {
-			const loadedSettings = {
+			const loadedSettings: SyncSafeSettings = {
 				version: 2,
 				systemReplacements: recommendedReplacementSettings,
-				replacements: [],
+				customReplacements: [],
 				renameAutomatically: false,
 				addOriginalAlias: false,
-				additionalCharacters: "&+'(),$€",
 				forceLowercase: true,
 				trimWhitespace: false,
 			};
-			const migrated = migrateLoadedSettings(loadedSettings);
+			const migrated = migrateLoadedSettings(
+				SyncSafeSettings.encode(loadedSettings),
+			);
 			expect(migrated).toStrictEqual(loadedSettings);
 		});
 
@@ -46,7 +48,7 @@ describe("SyncSafeSettings", () => {
 			expect(migrated).toStrictEqual({
 				version: 2,
 				systemReplacements: recommendedReplacementSettings,
-				replacements: [],
+				customReplacements: [],
 				renameAutomatically: false,
 				addOriginalAlias: false,
 				additionalCharacters: "&+'(),$€",

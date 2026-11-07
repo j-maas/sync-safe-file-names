@@ -1,16 +1,16 @@
 import * as z from "zod";
 import { LiteralReplacementSerialized } from "./replacement";
+import { NonEmptyString } from "./utils/nonEmptyString";
 
 export const SystemReplacementSetting = z.object({
 	id: z.string(),
 	name: z.string(),
-	characters: z.string(),
-	replacement: z.string(),
+	replacement: LiteralReplacementSerialized,
 	active: z.boolean(),
 });
 export type SystemReplacementSetting = z.infer<typeof SystemReplacementSetting>;
 
-const SyncSafeSettings = z.compile(
+export const SyncSafeSettings = z.compile(
 	z.object({
 		version: z.literal(2),
 		renameAutomatically: z.boolean(),
@@ -19,6 +19,7 @@ const SyncSafeSettings = z.compile(
 		customReplacements: z.array(
 			z.object({
 				replacement: LiteralReplacementSerialized,
+				name: z.string(),
 				active: z.boolean(),
 			}),
 		),
@@ -36,22 +37,28 @@ export const recommendedReplacementSettings: SystemReplacementSetting[] = [
 	{
 		id: osReplacementId,
 		name: "Operating system compatibility",
-		characters: '<>:"/\\|?*',
-		replacement: "-",
+		replacement: {
+			characters: NonEmptyString.fromStringOrThrow('<>:"/\\|?*'),
+			replacement: "-",
+		},
 		active: true,
 	},
 	{
 		id: quotesReplacementId,
 		name: "Quotes",
-		characters: "“”‘’«»„‚",
-		replacement: "'",
+		replacement: {
+			characters: NonEmptyString.fromStringOrThrow("“”‘’«»„‚"),
+			replacement: "'",
+		},
 		active: true,
 	},
 	{
 		id: dashesReplacementId,
 		name: "Dashes",
-		characters: "—–",
-		replacement: "-",
+		replacement: {
+			characters: NonEmptyString.fromStringOrThrow("—–"),
+			replacement: "-",
+		},
 		active: true,
 	},
 ];
@@ -79,8 +86,9 @@ export function migrateLoadedSettings(
 		return defaultSettings;
 	}
 
-	if (SyncSafeSettings.validate(loadedSettings)) {
-		return loadedSettings;
+	const currentSettingsResult = SyncSafeSettings.safeParse(loadedSettings);
+	if (currentSettingsResult.success) {
+		return currentSettingsResult.data;
 	} else if (SyncSafeSettingsV1.validate(loadedSettings)) {
 		return migrateSettings(loadedSettings);
 	}

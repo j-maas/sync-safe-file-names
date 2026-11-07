@@ -8,9 +8,13 @@ import {
 import { failure, success } from "./utils/result";
 import { recommendedReplacementSettings } from "./settings";
 import { LiteralReplacement } from "./replacement";
+import { NonEmptyString } from "./utils/nonEmptyString";
 
 const recommendedReplacements = recommendedReplacementSettings.map((setting) =>
-	LiteralReplacement.from(setting.characters, setting.replacement),
+	LiteralReplacement.from(
+		setting.replacement.characters,
+		setting.replacement.replacement,
+	),
 );
 
 const defaultSettings: SafeNameSettings = {
@@ -112,7 +116,12 @@ describe("normalize()", () => {
 		test("does not rename file extension", () => {
 			const result = getSafeFilename(
 				{ basename: "asdf", extension: "md" },
-				[LiteralReplacement.from("d", "-")],
+				[
+					LiteralReplacement.from(
+						NonEmptyString.fromStringOrThrow("d"),
+						"-",
+					),
+				],
 				{
 					...defaultSettings,
 				},
@@ -123,7 +132,12 @@ describe("normalize()", () => {
 		test("works without file extension", () => {
 			const result = getSafeFilename(
 				{ basename: "asdf", extension: "" },
-				[LiteralReplacement.from("d", "-")],
+				[
+					LiteralReplacement.from(
+						NonEmptyString.fromStringOrThrow("d"),
+						"-",
+					),
+				],
 				{
 					...defaultSettings,
 				},

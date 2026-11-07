@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { nonEmptyCodec, NonEmptyString } from "./utils/nonEmptyString";
 
 export interface Replacement {
 	replace(input: string): string;
@@ -7,12 +8,15 @@ export interface Replacement {
 export class LiteralReplacement implements Replacement {
 	private constructor(
 		private regex: RegExp,
-		private characters: string,
+		private characters: NonEmptyString,
 		private replacement: string,
 	) {}
 
-	static from(characters: string, replacement: string): LiteralReplacement {
-		const regex = new RegExp(`[${characters}]`, "g");
+	static from(
+		characters: NonEmptyString,
+		replacement: string,
+	): LiteralReplacement {
+		const regex = new RegExp(`[${characters.unpack()}]`, "g");
 		return new LiteralReplacement(regex, characters, replacement);
 	}
 
@@ -39,7 +43,7 @@ export class LiteralReplacement implements Replacement {
 
 export const LiteralReplacementSerialized = z.compile(
 	z.object({
-		characters: z.string(),
+		characters: nonEmptyCodec,
 		replacement: z.string(),
 	}),
 );
