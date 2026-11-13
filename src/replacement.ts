@@ -64,6 +64,10 @@ export class RegexReplacement implements Replacement {
 		replacement: string,
 	): Result<RegexReplacement, CreationError> {
 		try {
+			if (regex.length === 0) {
+				return failure({ code: "empty-regex" });
+			}
+
 			const r = new RegExp(regex, "g");
 			const repl = new RegexReplacement(r, replacement);
 			return success(repl);
@@ -81,9 +85,52 @@ export class RegexReplacement implements Replacement {
 	replace(input: string): string {
 		return input.replaceAll(this.regex, this.replacement);
 	}
+
+	serialize(): RegexReplacementSerialized {
+		return {
+			regex: this.regex.source,
+			replacement: this.replacement,
+		};
+	}
+
+	static deserialize(
+		raw: RegexReplacementSerialized,
+	): Result<RegexReplacement, CreationError> {
+		return RegexReplacement.from(raw.regex, raw.replacement);
+	}
 }
 
-export type CreationError = {
-	code: "invalid-regex";
-	data: { regex: string; error: string };
-};
+export type CreationError =
+	| {
+			code: "invalid-regex";
+			data: { regex: string; error: string };
+	  }
+	| {
+			code: "empty-regex";
+	  };
+
+export const RegexReplacementSerialized = z.compile(
+	z.object({
+		regex: z.string(),
+		replacement: z.string(),
+	}),
+);
+
+export type RegexReplacementSerialized = z.infer<
+	typeof RegexReplacementSerialized
+>;
+
+export const ReplacementSerialized = z.compile(
+	z.discriminatedUnion("kind", [
+		z.object({
+			kind: z.literal("literal"),
+			replacement: LiteralReplacementSerialized,
+		}),
+		z.object({
+			kind: z.literal("regex"),
+			replacement: RegexReplacementSerialized,
+		}),
+	]),
+);
+
+export type ReplacementSerialized = z.infer<typeof ReplacementSerialized>;

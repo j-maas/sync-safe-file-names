@@ -23,7 +23,14 @@ import {
 import { FileRenameInfo, getFilesToRename, getRenameReport } from "./report";
 import { Path } from "./utils/path";
 import { migrateLoadedSettings, SyncSafeSettings } from "./settings";
-import { LiteralReplacement, Replacement } from "./replacement";
+import {
+	LiteralReplacement,
+	LiteralReplacementSerialized,
+	RegexReplacement,
+	RegexReplacementSerialized,
+	Replacement,
+	ReplacementSerialized,
+} from "./replacement";
 import { NonEmptyString } from "./utils/nonEmptyString";
 import * as z from "zod";
 
@@ -191,32 +198,52 @@ export default class SyncSafePlugin extends Plugin {
 	}
 
 	getReplacements(): Replacement[] {
-		const systemReplacements = this.settings.systemReplacements.map(
-			(replSetting) => {
+		const systemReplacements: ReplacementSettings[] =
+			this.settings.systemReplacements.map((replSetting) => {
+				return {
+					active: replSetting.active,
+					replacement: {
+						kind: "literal",
+						replacement: replSetting.replacement,
+					},
+				};
+			});
+		const customReplacements: ReplacementSettings[] =
+			this.settings.customReplacements.map((replSetting) => {
 				return {
 					active: replSetting.active,
 					replacement: replSetting.replacement,
 				};
-			},
-		);
-		const customReplacements = this.settings.customReplacements.map(
-			(replSetting) => {
-				return {
-					active: replSetting.active,
-					replacement: replSetting.replacement,
-				};
-			},
-		);
+			});
 		const allReplacements = systemReplacements.concat(customReplacements);
 
 		return allReplacements
 			.filter((replSetting) => replSetting.active)
-			.map((replSetting) =>
-				LiteralReplacement.from(
-					replSetting.replacement.characters,
-					replSetting.replacement.replacement,
-				),
-			);
+			.map((replSetting) => {
+				if (replSetting.replacement.kind === "literal") {
+					const repl = replSetting.replacement.replacement;
+					return LiteralReplacement.from(
+						repl.characters,
+						repl.replacement,
+					);
+				} else if (replSetting.replacement.kind === "regex") {
+					const repl = replSetting.replacement.replacement;
+					const result = RegexReplacement.from(
+						repl.regex,
+						repl.replacement,
+					);
+					if (!result.success) {
+						longNotice(
+							"Sync-safe: There is an unexpected error with your settings.",
+						);
+						throw new Error(
+							`Serialized regex '${repl.regex}' is invalid.`,
+						);
+					}
+					return result.data;
+				}
+				throw new Error(`Unknown replacement kind.`);
+			});
 	}
 
 	async triggerRenamingAllFiles() {
@@ -394,6 +421,11 @@ export default class SyncSafePlugin extends Plugin {
 	}
 }
 
+type ReplacementSettings = {
+	active: boolean;
+	replacement: ReplacementSerialized;
+};
+
 type RenameResult = {
 	alreadySafe: boolean;
 	aliasError?: InsertAliasError;
@@ -503,10 +535,12 @@ class SyncSafeSettingTab extends PluginSettingTab {
 							render: (setting) => {
 								setting
 									.setDesc(
-										getDescWithChars({
+										getDescWithInput({
 											beforeChars:
 												"If active, replaces any ",
-											chars: replSettings.replacement.characters.unpack(),
+											input: getCharsFragment(
+												replSettings.replacement.characters.unpack(),
+											),
 											afterChars:
 												" with what you enter in the textbox. If it is empty, they are removed.",
 										}),
@@ -564,27 +598,10 @@ class SyncSafeSettingTab extends PluginSettingTab {
 						new EditReplacementModal(
 							this.app,
 							"",
-							"",
-							"",
-							true,
+							undefined,
 							async (result) => {
-								const charsResult = NonEmptyString.fromString(
-									result.characters,
-								);
-
-								if (!charsResult.success) {
-									longNotice(
-										"Could not save replacement, because the characters were empty.",
-									);
-									return;
-								}
-								const nonEmptyChars = charsResult.data;
-
 								this.plugin.settings.customReplacements.push({
-									replacement: {
-										characters: nonEmptyChars,
-										replacement: result.replacement,
-									},
+									replacement: result.replacement,
 									name: result.name,
 									active: true,
 								});
@@ -615,28 +632,23 @@ class SyncSafeSettingTab extends PluginSettingTab {
 						return {
 							name: replSetting.name,
 							render: (setting) => {
+								let description!: DocumentFragment;
+								if (
+									replSetting.replacement.kind === "literal"
+								) {
+									description = getLiteralDescription(
+										replSetting.replacement.replacement,
+									);
+								} else if (
+									replSetting.replacement.kind === "regex"
+								) {
+									description = getRegexDescription(
+										replSetting.replacement.replacement,
+									);
+								}
+
 								setting
-									.setDesc(
-										replSetting.replacement.replacement
-											.length === 0
-											? getDescWithChars({
-													beforeChars:
-														"If active, removes any ",
-													chars: replSetting.replacement.characters.unpack(),
-													afterChars: ".",
-												})
-											: getDescWithCharsAndRepl({
-													beforeChars:
-														"If active, replaces any ",
-													chars: replSetting.replacement.characters.unpack(),
-													betweenCharsAndReplacement:
-														" with ",
-													replacement:
-														replSetting.replacement
-															.replacement,
-													afterReplacement: ".",
-												}),
-									)
+									.setDesc(description)
 									.addToggle((toggle) =>
 										toggle
 											.setValue(
@@ -657,43 +669,18 @@ class SyncSafeSettingTab extends PluginSettingTab {
 												new EditReplacementModal(
 													this.app,
 													replSetting.name,
-													replSetting.replacement.characters.unpack(),
-													replSetting.replacement
-														.replacement,
-													false,
+													replSetting.replacement,
 													async (result) => {
-														const charsResult =
-															NonEmptyString.fromString(
-																result.characters,
-															);
-
-														if (
-															!charsResult.success
-														) {
-															longNotice(
-																"Could not save replacement, because the characters were empty.",
-															);
-															return;
-														}
-														const nonEmptyChars =
-															charsResult.data;
-
-														this.plugin.settings.customReplacements[
-															index
-														] = {
-															replacement: {
-																characters:
-																	nonEmptyChars,
-																replacement:
-																	result.replacement,
-															},
-															name: result.name,
-															active: this.plugin
-																.settings
+														const entry =
+															this.plugin.settings
 																.customReplacements[
 																index
-															].active,
-														};
+															];
+														entry.replacement =
+															result.replacement;
+														entry.name =
+															result.name;
+
 														await this.plugin.saveSettings();
 														this.update();
 													},
@@ -725,31 +712,66 @@ class SyncSafeSettingTab extends PluginSettingTab {
 	}
 }
 
-function getDescWithChars(text: {
+function getLiteralDescription(
+	repl: LiteralReplacementSerialized,
+): DocumentFragment {
+	const chars = getCharsFragment(repl.characters.unpack());
+	return getDesc(chars, repl.replacement);
+}
+
+function getRegexDescription(
+	repl: RegexReplacementSerialized,
+): DocumentFragment {
+	const regex = getInputFragment(repl.regex);
+	return getDesc(regex, repl.replacement);
+}
+
+function getDesc(
+	input: DocumentFragment,
+	replacement: string,
+): DocumentFragment {
+	if (replacement.length === 0) {
+		return getDescWithInput({
+			beforeChars: "If active, removes any ",
+			input,
+			afterChars: ".",
+		});
+	} else {
+		return getDescWithInputAndRepl({
+			beforeChars: "If active, replaces any ",
+			input,
+			betweenCharsAndReplacement: " with ",
+			replacement: replacement,
+			afterReplacement: ".",
+		});
+	}
+}
+
+function getDescWithInput(text: {
 	beforeChars: string;
-	chars: string;
+	input: DocumentFragment;
 	afterChars: string;
 }): DocumentFragment {
 	const descriptionFragment = createFragment();
 	descriptionFragment.appendText(text.beforeChars);
-	descriptionFragment.append(getCharsFragment(text.chars));
+	descriptionFragment.appendChild(text.input);
 	descriptionFragment.appendText(text.afterChars);
 
 	return descriptionFragment;
 }
 
-function getDescWithCharsAndRepl(text: {
+function getDescWithInputAndRepl(text: {
 	beforeChars: string;
-	chars: string;
+	input: DocumentFragment;
 	betweenCharsAndReplacement: string;
 	replacement: string;
 	afterReplacement: string;
 }): DocumentFragment {
 	const descriptionFragment = createFragment();
 	descriptionFragment.appendText(text.beforeChars);
-	descriptionFragment.append(getCharsFragment(text.chars));
+	descriptionFragment.appendChild(text.input);
 	descriptionFragment.appendText(text.betweenCharsAndReplacement);
-	descriptionFragment.append(getReplacementFragment(text.replacement));
+	descriptionFragment.append(getInputFragment(text.replacement));
 	descriptionFragment.appendText(text.afterReplacement);
 
 	return descriptionFragment;
@@ -779,10 +801,10 @@ function getCharsFragment(characters: string): DocumentFragment {
 	return charsFragement;
 }
 
-function getReplacementFragment(replacement: string): DocumentFragment {
+function getInputFragment(replacement: string): DocumentFragment {
 	const replFragment = createFragment();
 	replFragment.createSpan({
-		cls: "sync-safe-replacement",
+		cls: "sync-safe-input",
 		text: replacement,
 	});
 	return replFragment;
@@ -792,24 +814,39 @@ class EditReplacementModal extends Modal {
 	constructor(
 		app: App,
 		private readonly name: string,
-		private readonly characters: string,
-		private readonly replacement: string,
-		private readonly isNew: boolean,
+		private readonly replacement: ReplacementSerialized | undefined,
 		private readonly onConfirm: (result: {
 			name: string;
-			characters: string;
-			replacement: string;
+			replacement: ReplacementSerialized;
 		}) => Promise<void>,
 	) {
 		super(app);
 	}
 
 	onOpen() {
-		let title = "Edit replacement";
-		if (this.isNew) {
-			title = "Add replacement";
+		let initialValues = {
+			title: "Add replacement",
+			isRegex: false,
+			input: "",
+			replacement: "",
+		};
+		if (this.replacement !== undefined) {
+			let input!: string;
+			if (this.replacement.kind === "literal") {
+				input = this.replacement.replacement.characters.unpack();
+			} else if (this.replacement.kind === "regex") {
+				input = this.replacement.replacement.regex;
+			}
+
+			initialValues = {
+				title: "Edit replacement",
+				isRegex: this.replacement.kind === "regex",
+				input,
+				replacement: this.replacement.replacement.replacement,
+			};
 		}
-		this.setTitle(title);
+
+		this.setTitle(initialValues.title);
 
 		let name = this.name;
 		new Setting(this.contentEl)
@@ -823,18 +860,30 @@ class EditReplacementModal extends Modal {
 				});
 			});
 
-		let characters = this.characters;
-		const charactersSetting = new Setting(this.contentEl)
+		let input = initialValues.input;
+		const inputSetting = new Setting(this.contentEl)
 			.setName("Characters")
 			.setDesc("The characters to replace.")
 			.addText((text) => {
-				text.setValue(characters).onChange((value) => {
-					characters = value;
-					charactersSetting.setErrorMessage(null);
+				text.setValue(input).onChange((value) => {
+					input = value;
+					inputSetting.setErrorMessage(null);
 				});
 			});
 
-		let replacement = this.replacement;
+		let isRegex = initialValues.isRegex;
+		new Setting(this.contentEl)
+			.setName("Regex")
+			.setDesc(
+				"If active, runs the replacement on a regex. Only recommended if you know what regex are.",
+			)
+			.addToggle((toggle) => {
+				toggle.setValue(isRegex).onChange((value) => {
+					isRegex = value;
+				});
+			});
+
+		let replacement = initialValues.replacement;
 		new Setting(this.contentEl)
 			.setName("Replacement")
 			.setDesc(
@@ -852,18 +901,56 @@ class EditReplacementModal extends Modal {
 			)
 			.addButton((button) =>
 				button
-					.setButtonText("Add")
+					.setButtonText(
+						this.replacement === undefined ? "Add" : "Save",
+					)
 					.setCta()
 					.onClick(async () => {
-						const result = NonEmptyString.fromString(characters);
-						if (!result.success) {
-							charactersSetting.setErrorMessage(
-								"Characters cannot be empty, you need to add at least one character.",
+						let repl!: ReplacementSerialized;
+						if (isRegex) {
+							const replResult = RegexReplacement.from(
+								input,
+								replacement,
 							);
-							return;
+							if (!replResult.success) {
+								if (replResult.error.code === "empty-regex") {
+									inputSetting.setErrorMessage(
+										"The regex cannot be empty.",
+									);
+								}
+								if (replResult.error.code === "invalid-regex") {
+									inputSetting.setErrorMessage(
+										`The regex is invalid: ${replResult.error.data.error}`,
+									);
+								}
+								return;
+							}
+							repl = {
+								kind: "regex",
+								replacement: replResult.data.serialize(),
+							};
+						} else {
+							// not a regex
+							const charResult = NonEmptyString.fromString(input);
+							if (!charResult.success) {
+								inputSetting.setErrorMessage(
+									"Characters cannot be empty, you need to add at least one character.",
+								);
+								return;
+							}
+							repl = {
+								kind: "literal",
+								replacement: LiteralReplacement.from(
+									charResult.data,
+									replacement,
+								).serialize(),
+							};
 						}
 
-						await this.onConfirm({ name, characters, replacement });
+						await this.onConfirm({
+							name,
+							replacement: repl,
+						});
 						this.close();
 					}),
 			);

@@ -1,5 +1,8 @@
 import * as z from "zod";
-import { LiteralReplacementSerialized } from "./replacement";
+import {
+	LiteralReplacementSerialized,
+	ReplacementSerialized,
+} from "./replacement";
 import { NonEmptyString } from "./utils/nonEmptyString";
 
 export const SystemReplacementSetting = z.object({
@@ -18,7 +21,7 @@ export const SyncSafeSettings = z.compile(
 		systemReplacements: z.array(SystemReplacementSetting),
 		customReplacements: z.array(
 			z.object({
-				replacement: LiteralReplacementSerialized,
+				replacement: ReplacementSerialized,
 				name: z.string(),
 				active: z.boolean(),
 			}),

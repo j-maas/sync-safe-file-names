@@ -1,5 +1,5 @@
 .sync-safe-character,
-.sync-safe-replacement {
+.sync-safe-input {
 	display: inline-block;
 	vertical-align: middle;
 	min-height: 2em;

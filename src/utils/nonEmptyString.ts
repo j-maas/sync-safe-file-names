@@ -32,7 +32,7 @@ export type Error = {
 
 export const nonEmptyCodec = z.codec(
 	z.string().nonempty(),
-	z.custom<NonEmptyString>(),
+	z.custom<NonEmptyString>((value) => value instanceof NonEmptyString),
 	{
 		encode: (nonEmpty) => nonEmpty.unpack(),
 		decode: (raw) => {

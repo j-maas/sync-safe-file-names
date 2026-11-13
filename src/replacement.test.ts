@@ -1,7 +1,7 @@
 import { describe, expect, test } from "@jest/globals";
 import { LiteralReplacement, RegexReplacement } from "./replacement";
 import { NonEmptyString } from "./utils/nonEmptyString";
-import { expectFailure, unwrapSuccess } from "./utils/result";
+import { expectFailure, unwrapSuccess } from "./utils/result-test";
 
 describe("LiteralReplacement", () => {
 	test("replaces characters with replacement", () => {
@@ -56,6 +56,11 @@ describe("RegexReplacement", () => {
 		const input = "abcdef";
 		const replaced = replacement.replace(input);
 		expect(replaced).toBe("a-cd--");
+	});
+
+	test("fails on empty regexp", () => {
+		const result = RegexReplacement.from("", "-");
+		expectFailure(result);
 	});
 
 	test("fails on invalid regexp", () => {
