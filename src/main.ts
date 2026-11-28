@@ -730,29 +730,36 @@ function getLiteralDescription(
 	repl: LiteralReplacementSerialized,
 ): DocumentFragment {
 	const chars = getCharsFragment(repl.characters.unpack());
-	return getDesc(chars, repl.replacement);
+	return getDesc("replaces any ", "removes any ", chars, repl.replacement);
 }
 
 function getRegexDescription(
 	repl: RegexReplacementSerialized,
 ): DocumentFragment {
 	const regex = getInputFragment(repl.regex);
-	return getDesc(regex, repl.replacement);
+	return getDesc(
+		"replaces every match of the regex ",
+		"removes every match of the regex ",
+		regex,
+		repl.replacement,
+	);
 }
 
 function getDesc(
+	replacesPrefix: string,
+	removesPrefix: string,
 	input: DocumentFragment,
 	replacement: string,
 ): DocumentFragment {
 	if (replacement.length === 0) {
 		return getDescWithInput({
-			beforeChars: "If active, removes any ",
+			beforeChars: `If active, ${removesPrefix}`,
 			input,
 			afterChars: ".",
 		});
 	} else {
 		return getDescWithInputAndRepl({
-			beforeChars: "If active, replaces any ",
+			beforeChars: `If active, ${replacesPrefix}`,
 			input,
 			betweenCharsAndReplacement: " with ",
 			replacement: replacement,
@@ -824,6 +831,41 @@ function getInputFragment(replacement: string): DocumentFragment {
 	return replFragment;
 }
 
+type ReplacementMode = "literal" | "regex";
+
+const modeCopy: Record<
+	ReplacementMode,
+	{
+		inputName: string;
+		inputDesc: string;
+		inputPlaceholder: string;
+		inputCls: string | undefined;
+		replacementDesc: string;
+		emptyInputError: string;
+	}
+> = {
+	literal: {
+		inputName: "Characters",
+		inputDesc: "The characters to replace.",
+		inputPlaceholder: "",
+		inputCls: undefined,
+		replacementDesc:
+			"What each character will be replaced by. If empty, each character will be removed.",
+		emptyInputError:
+			"Characters cannot be empty, you need to add at least one character.",
+	},
+	regex: {
+		inputName: "Regular expression",
+		inputDesc:
+			"Applied to the whole name, replacing every match. Written without slashes or flags.",
+		inputPlaceholder: "e.g. \\s{2,}",
+		inputCls: "sync-safe-regex-input",
+		replacementDesc:
+			"What each match will be replaced by. If empty, each match will be removed. Use $1, $2, … to insert capture groups.",
+		emptyInputError: "The regex cannot be empty.",
+	},
+};
+
 class EditReplacementModal extends Modal {
 	constructor(
 		app: App,
@@ -838,129 +880,138 @@ class EditReplacementModal extends Modal {
 	}
 
 	onOpen() {
-		let initialValues = {
-			title: "Add replacement",
-			isRegex: false,
-			input: "",
-			replacement: "",
-		};
-		if (this.replacement !== undefined) {
-			initialValues = {
-				title: "Edit replacement",
-				isRegex: this.replacement.kind === "regex",
-				input: getReplacementInput(this.replacement),
-				replacement: this.replacement.replacement.replacement,
-			};
-		}
-
-		this.setTitle(initialValues.title);
+		this.setTitle(
+			this.replacement === undefined
+				? "Add replacement"
+				: "Edit replacement",
+		);
 
 		let name = this.name;
-		new Setting(this.contentEl)
-			.setName("Name")
-			.setDesc(
-				"Optional, to help you remember what the replacement does.",
-			)
-			.addText((text) => {
-				text.setValue(name).onChange((value) => {
-					name = value;
-				});
-			});
-
-		let input = initialValues.input;
-		const inputSetting = new Setting(this.contentEl)
-			.setName("Characters")
-			.setDesc("The characters to replace.")
-			.addText((text) => {
-				text.setValue(input).onChange((value) => {
-					input = value;
-					inputSetting.setErrorMessage(null);
-				});
-			});
-
-		let isRegex = initialValues.isRegex;
-		new Setting(this.contentEl)
-			.setName("Regex")
-			.setDesc(
-				"If active, runs the replacement on a regex. Only recommended if you know what regex are.",
-			)
-			.addToggle((toggle) => {
-				toggle.setValue(isRegex).onChange((value) => {
-					isRegex = value;
-				});
-			});
-
-		let replacement = initialValues.replacement;
-		new Setting(this.contentEl)
-			.setName("Replacement")
-			.setDesc(
-				"What each character will be replaced by. If empty, each character will be removed.",
-			)
-			.addText((text) => {
-				text.setValue(replacement).onChange((value) => {
-					replacement = value;
-				});
-			});
-
-		new Setting(this.contentEl)
-			.addButton((button) =>
-				button.setButtonText("Cancel").onClick(() => this.close()),
-			)
-			.addButton((button) =>
-				button
-					.setButtonText(
-						this.replacement === undefined ? "Add" : "Save",
-					)
-					.setCta()
-					.onClick(async () => {
-						let repl!: ReplacementSerialized;
-						if (isRegex) {
-							const replResult = RegexReplacement.from(
-								input,
-								replacement,
-							);
-							if (!replResult.success) {
-								if (replResult.error.code === "empty-regex") {
-									inputSetting.setErrorMessage(
-										"The regex cannot be empty.",
-									);
-								}
-								if (replResult.error.code === "invalid-regex") {
-									inputSetting.setErrorMessage(
-										`The regex is invalid: ${replResult.error.data.error}`,
-									);
-								}
-								return;
-							}
-							repl = {
-								kind: "regex",
-								replacement: replResult.data.serialize(),
-							};
-						} else {
-							// not a regex
-							const charResult = NonEmptyString.fromString(input);
-							if (!charResult.success) {
-								inputSetting.setErrorMessage(
-									"Characters cannot be empty, you need to add at least one character.",
-								);
-								return;
-							}
-							repl = {
-								kind: "literal",
-								replacement: LiteralReplacement.from(
-									charResult.data,
-									replacement,
-								).serialize(),
-							};
-						}
-
-						await this.onConfirm({
-							name,
-							replacement: repl,
-						});
-						this.close();
-					}),
+		let mode: ReplacementMode = this.replacement?.kind ?? "literal";
+		// Keep a separate draft per mode, so switching does not lose input.
+		const inputs: Record<ReplacementMode, string> = {
+			literal: "",
+			regex: "",
+		};
+		if (this.replacement !== undefined) {
+			inputs[this.replacement.kind] = getReplacementInput(
+				this.replacement,
 			);
+		}
+		let replacement = this.replacement?.replacement.replacement ?? "";
+
+		const render = () => {
+			const copy = modeCopy[mode];
+			this.contentEl.empty();
+
+			new Setting(this.contentEl)
+				.setName("Name")
+				.setDesc(
+					"Optional, to help you remember what the replacement does.",
+				)
+				.addText((text) => {
+					text.setValue(name).onChange((value) => {
+						name = value;
+					});
+				});
+
+			new Setting(this.contentEl)
+				.setName("Match by")
+				.setDesc(
+					mode === "literal"
+						? "Replaces each of the characters you list. Simple and safe."
+						: "Replaces whatever a regular expression matches. Only recommended if you know what regex are.",
+				)
+				.addDropdown((dropdown) => {
+					dropdown
+						.addOption("literal", "Characters")
+						.addOption("regex", "Regular expression")
+						.setValue(mode)
+						.onChange((value) => {
+							mode = value as ReplacementMode;
+							render();
+						});
+				});
+
+			const inputSetting = new Setting(this.contentEl)
+				.setName(copy.inputName)
+				.setDesc(copy.inputDesc)
+				.addText((text) => {
+					text.setValue(inputs[mode])
+						.setPlaceholder(copy.inputPlaceholder)
+						.onChange((value) => {
+							inputs[mode] = value;
+							inputSetting.setErrorMessage(null);
+						});
+					if (copy.inputCls !== undefined) {
+						text.inputEl.addClass(copy.inputCls);
+					}
+				});
+
+			new Setting(this.contentEl)
+				.setName("Replacement")
+				.setDesc(copy.replacementDesc)
+				.addText((text) => {
+					text.setValue(replacement).onChange((value) => {
+						replacement = value;
+					});
+				});
+
+			new Setting(this.contentEl)
+				.addButton((button) =>
+					button.setButtonText("Cancel").onClick(() => this.close()),
+				)
+				.addButton((button) =>
+					button
+						.setButtonText(
+							this.replacement === undefined ? "Add" : "Save",
+						)
+						.setCta()
+						.onClick(async () => {
+							const input = inputs[mode];
+							let repl: ReplacementSerialized;
+							if (mode === "regex") {
+								const replResult = RegexReplacement.from(
+									input,
+									replacement,
+								);
+								if (!replResult.success) {
+									inputSetting.setErrorMessage(
+										replResult.error.code === "empty-regex"
+											? copy.emptyInputError
+											: `The regex is invalid: ${replResult.error.data.error}`,
+									);
+									return;
+								}
+								repl = {
+									kind: "regex",
+									replacement: replResult.data.serialize(),
+								};
+							} else {
+								const charResult =
+									NonEmptyString.fromString(input);
+								if (!charResult.success) {
+									inputSetting.setErrorMessage(
+										copy.emptyInputError,
+									);
+									return;
+								}
+								repl = {
+									kind: "literal",
+									replacement: LiteralReplacement.from(
+										charResult.data,
+										replacement,
+									).serialize(),
+								};
+							}
+
+							await this.onConfirm({ name, replacement: repl });
+							this.close();
+						}),
+				);
+		};
+
+		render();
 	}
 }
 
