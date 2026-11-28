@@ -32,6 +32,7 @@ import {
 	ReplacementSerialized,
 } from "./replacement";
 import { NonEmptyString } from "./utils/nonEmptyString";
+import { assertNever } from "./utils/assertNever";
 import * as z from "zod";
 
 const renameAllCommandName = "Rename all files to be sync-safe";
@@ -632,23 +633,12 @@ class SyncSafeSettingTab extends PluginSettingTab {
 						return {
 							name: replSetting.name,
 							render: (setting) => {
-								let description!: DocumentFragment;
-								if (
-									replSetting.replacement.kind === "literal"
-								) {
-									description = getLiteralDescription(
-										replSetting.replacement.replacement,
-									);
-								} else if (
-									replSetting.replacement.kind === "regex"
-								) {
-									description = getRegexDescription(
-										replSetting.replacement.replacement,
-									);
-								}
-
 								setting
-									.setDesc(description)
+									.setDesc(
+										getReplacementDescription(
+											replSetting.replacement,
+										),
+									)
 									.addToggle((toggle) =>
 										toggle
 											.setValue(
@@ -709,6 +699,30 @@ class SyncSafeSettingTab extends PluginSettingTab {
 				],
 			},
 		];
+	}
+}
+
+function getReplacementDescription(
+	repl: ReplacementSerialized,
+): DocumentFragment {
+	switch (repl.kind) {
+		case "literal":
+			return getLiteralDescription(repl.replacement);
+		case "regex":
+			return getRegexDescription(repl.replacement);
+		default:
+			return assertNever(repl);
+	}
+}
+
+function getReplacementInput(repl: ReplacementSerialized): string {
+	switch (repl.kind) {
+		case "literal":
+			return repl.replacement.characters.unpack();
+		case "regex":
+			return repl.replacement.regex;
+		default:
+			return assertNever(repl);
 	}
 }
 
@@ -831,17 +845,10 @@ class EditReplacementModal extends Modal {
 			replacement: "",
 		};
 		if (this.replacement !== undefined) {
-			let input!: string;
-			if (this.replacement.kind === "literal") {
-				input = this.replacement.replacement.characters.unpack();
-			} else if (this.replacement.kind === "regex") {
-				input = this.replacement.replacement.regex;
-			}
-
 			initialValues = {
 				title: "Edit replacement",
 				isRegex: this.replacement.kind === "regex",
-				input,
+				input: getReplacementInput(this.replacement),
 				replacement: this.replacement.replacement.replacement,
 			};
 		}
