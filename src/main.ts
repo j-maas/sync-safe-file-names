@@ -149,8 +149,15 @@ export default class SyncSafePlugin extends Plugin {
 	}
 
 	async saveSettings() {
-		const serialized = z.encode(SyncSafeSettings, this.settings);
-		await this.saveData(serialized);
+		try {
+			const serialized = z.encode(SyncSafeSettings, this.settings);
+			await this.saveData(serialized);
+		} catch (error) {
+			console.error("Sync-safe: Could not save settings.", error);
+			longNotice(
+				"Sync-safe: Could not save your settings. Your change works for now but will be lost when Obsidian restarts.",
+			);
+		}
 	}
 
 	onCreate(file: TAbstractFile) {
