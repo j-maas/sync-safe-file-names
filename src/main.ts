@@ -43,6 +43,8 @@ const reportCommandName = "Insert report of all unsafe file names";
 export default class SyncSafePlugin extends Plugin {
 	settings: SyncSafeSettings;
 	automaticRenameCallbacks: EventRef[];
+	/** Target paths of renames started by this plugin. */
+	private pathsBeingRenamed = new Set<string>();
 
 	async onload() {
 		await this.loadSettings();
@@ -149,6 +151,10 @@ export default class SyncSafePlugin extends Plugin {
 	}
 
 	async onRename(file: TAbstractFile) {
+		// Renames done by this plugin must not trigger another rename. With non-idempotent rules (e.g. `a` → `aa`) the result is never "safe", which would loop forever.
+		if (this.pathsBeingRenamed.has(file.path)) {
+			return;
+		}
 		await this.renameSingleFileSilently(file);
 	}
 
@@ -407,11 +413,10 @@ export default class SyncSafePlugin extends Plugin {
 		file: TAbstractFile,
 		newPath: Path,
 	): Promise<Result<boolean, MoveFileError>> {
+		const target = newPath.toRelativeString();
+		this.pathsBeingRenamed.add(target);
 		try {
-			await this.app.fileManager.renameFile(
-				file,
-				newPath.toRelativeString(),
-			);
+			await this.app.fileManager.renameFile(file, target);
 			return success(true);
 		} catch (e) {
 			if (e instanceof Error) {
@@ -419,6 +424,8 @@ export default class SyncSafePlugin extends Plugin {
 			} else {
 				throw e;
 			}
+		} finally {
+			this.pathsBeingRenamed.delete(target);
 		}
 	}
 
