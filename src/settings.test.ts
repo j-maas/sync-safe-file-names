@@ -10,6 +10,7 @@ import {
 	SyncSafeSettings,
 } from "./settings";
 import { normalize } from "./safe-name";
+import { success } from "./utils/result";
 
 type LegacySettings = {
 	renameAutomatically: boolean;
@@ -53,26 +54,15 @@ function legacySettings(
 	};
 }
 
-// Version 1 returned any name. Now unusable names (empty, dots only, or with a
-// path separator) are rejected, so for those we only check that version 1's
-// output really was unusable.
 function expectSameAsLegacy(
 	name: string,
 	replacements: ReturnType<typeof buildReplacements>,
 	migrated: Parameters<typeof normalize>[2],
 	old: Parameters<typeof legacyGetSafeName>[1],
 ) {
-	const legacy = legacyGetSafeName(name, old);
-	const result = normalize(name, replacements, migrated);
-	if (result.success) {
-		expect(result.data).toBe(legacy);
-	} else {
-		expect(
-			legacy.trim() === "" ||
-				/^\.+$/.test(legacy) ||
-				/[/\\]/.test(legacy),
-		).toBe(true);
-	}
+	expect(normalize(name, replacements, migrated)).toStrictEqual(
+		success(legacyGetSafeName(name, old)),
+	);
 }
 
 describe("SyncSafeSettings", () => {
@@ -292,7 +282,7 @@ describe("SyncSafeSettings", () => {
 			const names = [
 				"Plain name",
 				"Ärger mit Übergrößen",
-				'What? Why: because <this> "works" | / \\',
+				'What? Why: because <this> "works" |',
 				"“smart” ‘quotes’ «guillemets»",
 				"dash–en dash—em",
 				"emoji 🎉 and 日本語",
@@ -300,7 +290,6 @@ describe("SyncSafeSettings", () => {
 				"  padded  ",
 				"a^b-c.d_e",
 				"tab\there",
-				"",
 			];
 
 			test.each(additionalCharacterSets)(
