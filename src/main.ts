@@ -833,7 +833,6 @@ const modeCopy: Record<
 		modeDesc: () => string | DocumentFragment;
 		inputName: string;
 		inputDesc: string;
-		inputPlaceholder: string;
 		inputCls: string | undefined;
 		replacementDesc: string;
 		emptyInputError: string;
@@ -844,7 +843,6 @@ const modeCopy: Record<
 			"Replace a list of characters. Recommended for simplicity.",
 		inputName: "Characters",
 		inputDesc: "The characters to replace.",
-		inputPlaceholder: "",
 		inputCls: undefined,
 		replacementDesc:
 			"What each character will be replaced by. If empty, each character will be removed.",
@@ -866,7 +864,6 @@ const modeCopy: Record<
 		inputName: "Regular expression",
 		inputDesc:
 			"Applied to the whole name, replacing every match. Written without slashes or flags.",
-		inputPlaceholder: "e.g. \\s{2,}",
 		inputCls: "sync-safe-regex-input",
 		replacementDesc:
 			"What each match will be replaced by. If empty, each match will be removed. Use $1, $2, … to insert capture groups.",
@@ -936,12 +933,10 @@ class EditReplacementModal extends Modal {
 				.setName(copy.inputName)
 				.setDesc(copy.inputDesc)
 				.addText((text) => {
-					text.setValue(input)
-						.setPlaceholder(copy.inputPlaceholder)
-						.onChange((value) => {
-							input = value;
-							inputSetting.setErrorMessage(null);
-						});
+					text.setValue(input).onChange((value) => {
+						input = value;
+						inputSetting.setErrorMessage(null);
+					});
 					if (copy.inputCls !== undefined) {
 						text.inputEl.addClass(copy.inputCls);
 					}
