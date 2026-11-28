@@ -6,14 +6,17 @@ export const baseCharacters = "-a-zA-Z0-9._ ";
 export type SafeNameSettings = {
 	forceLowercase: boolean;
 	trimWhitespace: boolean;
+	/** Longest allowed name, including the file extension. */
+	maxNameLength: number;
 };
 
 /**
- * Upper bound for the length of a name while it is being normalized. Most file
- * systems limit names to 255 bytes. Aborting early prevents replacement rules
- * that grow their input (e.g. `a` → `aa`, repeated) from exhausting memory.
+ * Default for the longest allowed name. Most file systems limit names to 255
+ * bytes. The limit is also applied while a name is being normalized, which
+ * aborts early for replacement rules that grow their input (e.g. `a` → `aa`,
+ * repeated) instead of exhausting memory.
  */
-export const maxNameLength = 255;
+export const defaultMaxNameLength = 255;
 
 export type NormalizeError =
 	| { code: "too-long"; data: { maxLength: number } }
@@ -54,10 +57,10 @@ export function getSafeFilename(
 		return result;
 	}
 	const fullName = result.data + "." + file.extension;
-	if (fullName.length > maxNameLength) {
+	if (fullName.length > settings.maxNameLength) {
 		return failure({
 			code: "too-long",
-			data: { maxLength: maxNameLength },
+			data: { maxLength: settings.maxNameLength },
 		});
 	}
 	return success(fullName);
@@ -78,16 +81,24 @@ export function normalize(
 
 	for (const replacement of replacements) {
 		result = replacement.replace(result);
-		if (result.length > maxNameLength) {
+		if (result.length > settings.maxNameLength) {
 			return failure({
 				code: "too-long",
-				data: { maxLength: maxNameLength },
+				data: { maxLength: settings.maxNameLength },
 			});
 		}
 	}
 
 	if (settings.trimWhitespace) {
 		result = result.trim();
+	}
+
+	// The check inside the loop above does not run when no replacement applies.
+	if (result.length > settings.maxNameLength) {
+		return failure({
+			code: "too-long",
+			data: { maxLength: settings.maxNameLength },
+		});
 	}
 
 	if (result.trim() === "") {

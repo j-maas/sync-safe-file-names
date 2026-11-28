@@ -6,6 +6,7 @@ import {
 	Replacement,
 	ReplacementSerialized,
 } from "./replacement";
+import { defaultMaxNameLength } from "./safe-name";
 import { NonEmptyString } from "./utils/nonEmptyString";
 
 export const SystemReplacementSetting = z.object({
@@ -31,6 +32,8 @@ export const SyncSafeSettings = z.compile(
 		),
 		forceLowercase: z.boolean(),
 		trimWhitespace: z.boolean(),
+		// Settings saved before this existed do not have it.
+		maxNameLength: z.number().int().min(1).default(defaultMaxNameLength),
 		previousSettings: z.unknown().optional(),
 	}),
 );
@@ -86,6 +89,7 @@ export const defaultSettings: SyncSafeSettings = {
 	addOriginalAlias: true,
 	forceLowercase: false,
 	trimWhitespace: true,
+	maxNameLength: defaultMaxNameLength,
 };
 
 export function mergeIntoDefaultSettings(
@@ -137,6 +141,7 @@ function migrateSettings(settings: SyncSafeSettingsV1): SyncSafeSettings {
 		version: 2,
 		systemReplacements: recommendedReplacementSettings,
 		customReplacements: [],
+		maxNameLength: defaultMaxNameLength,
 	};
 
 	if (additionalCharacters === legacyDefaultAdditionalCharacters) {

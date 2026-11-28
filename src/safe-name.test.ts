@@ -2,7 +2,7 @@ import { describe, expect, test } from "@jest/globals";
 import {
 	getNewAliases,
 	getSafeFilename,
-	maxNameLength,
+	defaultMaxNameLength,
 	normalize,
 	SafeNameSettings,
 } from "./safe-name";
@@ -20,6 +20,7 @@ const recommendedReplacements = recommendedReplacementSettings.map((setting) =>
 );
 
 const defaultSettings: SafeNameSettings = {
+	maxNameLength: defaultMaxNameLength,
 	forceLowercase: false,
 	trimWhitespace: true,
 };
@@ -170,8 +171,31 @@ describe("normalize() safeguards", () => {
 	test("aborts a cascading replacement bomb", () => {
 		const doubling = Array.from({ length: 40 }, () => regex("a", "aa"));
 		expect(normalize("a", doubling, defaultSettings)).toStrictEqual(
-			failure({ code: "too-long", data: { maxLength: maxNameLength } }),
+			failure({
+				code: "too-long",
+				data: { maxLength: defaultMaxNameLength },
+			}),
 		);
+	});
+
+	test("uses the configured maximum length", () => {
+		const settings = { ...defaultSettings, maxNameLength: 5 };
+		expect(normalize("abcde", [], settings)).toStrictEqual(
+			success("abcde"),
+		);
+		expect(normalize("abcdef", [], settings)).toStrictEqual(
+			failure({ code: "too-long", data: { maxLength: 5 } }),
+		);
+	});
+
+	test("counts the file extension towards the maximum length", () => {
+		const settings = { ...defaultSettings, maxNameLength: 5 };
+		expect(
+			getSafeFilename({ basename: "ab", extension: "md" }, [], settings),
+		).toStrictEqual(success("ab.md"));
+		expect(
+			getSafeFilename({ basename: "abc", extension: "md" }, [], settings),
+		).toStrictEqual(failure({ code: "too-long", data: { maxLength: 5 } }));
 	});
 
 	test("rejects names that become empty", () => {
@@ -183,7 +207,9 @@ describe("normalize() safeguards", () => {
 	test("rejects names made only of dots as a separate error", () => {
 		expect(
 			normalize("a.b", [regex("[ab]", "")], defaultSettings),
-		).toStrictEqual(failure({ code: "only-dots", data: { attempted: "." } }));
+		).toStrictEqual(
+			failure({ code: "only-dots", data: { attempted: "." } }),
+		);
 	});
 
 	test("rejects a basename that collapses to empty with an extension", () => {
@@ -192,7 +218,8 @@ describe("normalize() safeguards", () => {
 			[regex("[a-z]", "")],
 			defaultSettings,
 		);
-		expect(result).toStrictEqual(failure({
+		expect(result).toStrictEqual(
+			failure({
 				code: "empty",
 				data: { attempted: ".md" },
 			}),
@@ -202,14 +229,16 @@ describe("normalize() safeguards", () => {
 	test("rejects path separators produced by replacements", () => {
 		expect(
 			normalize("x", [regex("x", "../../etc")], defaultSettings),
-		).toStrictEqual(failure({
+		).toStrictEqual(
+			failure({
 				code: "path-separator",
 				data: { attempted: "../../etc" },
 			}),
 		);
 		expect(
 			normalize("x", [regex("x", "a\\b")], defaultSettings),
-		).toStrictEqual(failure({
+		).toStrictEqual(
+			failure({
 				code: "path-separator",
 				data: { attempted: "a\\b" },
 			}),

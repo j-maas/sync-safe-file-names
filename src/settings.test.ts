@@ -88,11 +88,20 @@ describe("SyncSafeSettings", () => {
 				addOriginalAlias: false,
 				forceLowercase: true,
 				trimWhitespace: false,
+				maxNameLength: 100,
 			};
 			const migrated = migrateLoadedSettings(
 				SyncSafeSettings.encode(loadedSettings),
 			);
 			expect(migrated).toStrictEqual(loadedSettings);
+		});
+
+		test("uses the default maximum name length when it was not saved", () => {
+			const { maxNameLength, ...savedWithoutLength } =
+				SyncSafeSettings.encode(defaultSettings);
+			const migrated = migrateLoadedSettings(savedWithoutLength);
+			expect(migrated.maxNameLength).toBe(defaultSettings.maxNameLength);
+			expect(migrated.previousSettings).toBeUndefined();
 		});
 
 		test("migrates v1 settings with default additional characters to the new defaults", () => {
@@ -123,6 +132,7 @@ describe("SyncSafeSettings", () => {
 				addOriginalAlias: false,
 				forceLowercase: false,
 				trimWhitespace: false,
+				maxNameLength: 255,
 				systemReplacements: recommendedReplacementSettings.map((s) => ({
 					...s,
 					active: s.id === dashesReplacementId,

@@ -21,6 +21,7 @@ import {
 	getSafeFilename,
 	describeNormalizeError,
 	NormalizeError,
+	defaultMaxNameLength,
 } from "./safe-name";
 import { FileRenameInfo, getFilesToRename, getRenameReport } from "./report";
 import { Path } from "./utils/path";
@@ -372,6 +373,7 @@ export default class SyncSafePlugin extends Plugin {
 		return {
 			forceLowercase: this.settings.forceLowercase,
 			trimWhitespace: this.settings.trimWhitespace,
+			maxNameLength: this.settings.maxNameLength,
 		};
 	}
 
@@ -545,8 +547,8 @@ class SyncSafeSettingTab extends PluginSettingTab {
 									)
 									.addText((text) => {
 										text.setValue(
-											replSettings.replacement
-												.replacement.replacement,
+											replSettings.replacement.replacement
+												.replacement,
 										).onChange(async (value) => {
 											const index =
 												this.plugin.settings.systemReplacements.findIndex(
@@ -556,7 +558,8 @@ class SyncSafeSettingTab extends PluginSettingTab {
 												);
 											this.plugin.settings.systemReplacements[
 												index
-											].replacement.replacement.replacement = value;
+											].replacement.replacement.replacement =
+												value;
 
 											await this.plugin.saveSettings();
 											this.update();
@@ -692,6 +695,35 @@ class SyncSafeSettingTab extends PluginSettingTab {
 						name: "Trim whitespace",
 						desc: "If active, ensures there are no spaces or similar at the start and end of the name.",
 						control: { type: "toggle", key: "trimWhitespace" },
+					},
+					{
+						name: "Maximum name length",
+						desc: `The longest file name that may be produced, including the file extension. Files whose new name would be longer are skipped. ${defaultMaxNameLength} is recommended for operating system compatibility, but you can set any whole number of 1 or more.`,
+						render: (setting) => {
+							setting.addText((text) => {
+								text.inputEl.type = "number";
+								text.inputEl.min = "1";
+								text.inputEl.step = "1";
+								text.setValue(
+									String(this.plugin.settings.maxNameLength),
+								).onChange(async (value) => {
+									const parsed = Number(value);
+									const isValid =
+										value.trim() !== "" &&
+										Number.isInteger(parsed) &&
+										parsed >= 1;
+									text.inputEl.toggleClass(
+										"mod-warning",
+										!isValid,
+									);
+									if (!isValid) {
+										return;
+									}
+									this.plugin.settings.maxNameLength = parsed;
+									await this.plugin.saveSettings();
+								});
+							});
+						},
 					},
 				],
 			},
