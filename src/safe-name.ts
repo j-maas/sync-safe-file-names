@@ -62,6 +62,10 @@ export function normalize(
 ): Result<string, NormalizeError> {
 	let result = rawFileName;
 
+	if (settings.forceLowercase) {
+		result = result.toLocaleLowerCase();
+	}
+
 	for (const replacement of replacements) {
 		result = replacement.replace(result);
 		if (result.length > maxNameLength) {
@@ -70,10 +74,6 @@ export function normalize(
 				data: { maxLength: maxNameLength },
 			});
 		}
-	}
-
-	if (settings.forceLowercase) {
-		result = result.toLocaleLowerCase();
 	}
 
 	if (settings.trimWhitespace) {

@@ -1,10 +1,79 @@
 import { describe, expect, test } from "@jest/globals";
 import {
+	buildReplacements,
+	dashesReplacementId,
 	defaultSettings,
+	legacyDefaultAdditionalCharacters,
+	migratedAllowlistReplacementName,
 	migrateLoadedSettings,
 	recommendedReplacementSettings,
 	SyncSafeSettings,
 } from "./settings";
+import { normalize } from "./safe-name";
+
+type LegacySettings = {
+	renameAutomatically: boolean;
+	addOriginalAlias: boolean;
+	additionalCharacters: string;
+	forceLowercase: boolean;
+	trimWhitespace: boolean;
+};
+
+// Copy of `getSafeName` from version 1.1.2, used as the reference for the old behavior.
+function legacyGetSafeName(raw: string, settings: LegacySettings): string {
+	const safeAdditionalCharacters = settings.additionalCharacters.replace(
+		/[[\]]/g,
+		"",
+	);
+	const regexp = new RegExp(
+		`[^-a-zA-Z0-9._ ${safeAdditionalCharacters}]`,
+		"g",
+	);
+	let result = raw;
+	if (settings.forceLowercase) {
+		result = result.toLocaleLowerCase();
+	}
+	result = result.replace(/[\u2013\u2014]/g, "-").replace(regexp, "-");
+	if (settings.trimWhitespace) {
+		result = result.trim();
+	}
+	return result;
+}
+
+function legacySettings(
+	overrides: Partial<LegacySettings> = {},
+): LegacySettings {
+	return {
+		renameAutomatically: true,
+		addOriginalAlias: true,
+		additionalCharacters: legacyDefaultAdditionalCharacters,
+		forceLowercase: false,
+		trimWhitespace: true,
+		...overrides,
+	};
+}
+
+// Version 1 returned any name. Now unusable names (empty, dots only, or with a
+// path separator) are rejected, so for those we only check that version 1's
+// output really was unusable.
+function expectSameAsLegacy(
+	name: string,
+	replacements: ReturnType<typeof buildReplacements>,
+	migrated: Parameters<typeof normalize>[2],
+	old: Parameters<typeof legacyGetSafeName>[1],
+) {
+	const legacy = legacyGetSafeName(name, old);
+	const result = normalize(name, replacements, migrated);
+	if (result.success) {
+		expect(result.data).toBe(legacy);
+	} else {
+		expect(
+			legacy.trim() === "" ||
+				/^\.+$/.test(legacy) ||
+				/[/\\]/.test(legacy),
+		).toBe(true);
+	}
+}
 
 describe("SyncSafeSettings", () => {
 	describe("migrateLoadedSettings", () => {
@@ -36,25 +105,228 @@ describe("SyncSafeSettings", () => {
 			expect(migrated).toStrictEqual(loadedSettings);
 		});
 
-		test("migrates v1 settings to new settings", () => {
-			const loadedSettings = {
+		test("migrates v1 settings with default additional characters to the new defaults", () => {
+			const migrated = migrateLoadedSettings(
+				legacySettings({
+					renameAutomatically: false,
+					forceLowercase: true,
+				}),
+			);
+			expect(migrated).toStrictEqual({
+				...defaultSettings,
 				renameAutomatically: false,
-				addOriginalAlias: false,
-				additionalCharacters: "&+'(),$€",
 				forceLowercase: true,
-				trimWhitespace: false,
-			};
-			const migrated = migrateLoadedSettings(loadedSettings);
+			});
+		});
+
+		test("migrates changed additional characters to an allowlist regex", () => {
+			const migrated = migrateLoadedSettings(
+				legacySettings({
+					addOriginalAlias: false,
+					additionalCharacters: "&+'(),$€",
+					trimWhitespace: false,
+				}),
+			);
 			expect(migrated).toStrictEqual({
 				version: 2,
-				systemReplacements: recommendedReplacementSettings,
-				customReplacements: [],
+				renameAutomatically: true,
+				addOriginalAlias: false,
+				forceLowercase: false,
+				trimWhitespace: false,
+				systemReplacements: recommendedReplacementSettings.map((s) => ({
+					...s,
+					active: s.id === dashesReplacementId,
+				})),
+				customReplacements: [
+					{
+						name: migratedAllowlistReplacementName,
+						active: true,
+						replacement: {
+							kind: "regex",
+							replacement: {
+								regex: "[^-a-zA-Z0-9._ &+'(),$€]",
+								replacement: "-",
+							},
+						},
+					},
+				],
+			});
+		});
+
+		test("treats empty additional characters as a change from the default", () => {
+			const migrated = migrateLoadedSettings(
+				legacySettings({ additionalCharacters: "" }),
+			);
+			expect(migrated.systemReplacements).toStrictEqual(
+				recommendedReplacementSettings.map((s) => ({
+					...s,
+					active: s.id === dashesReplacementId,
+				})),
+			);
+			expect(migrated.customReplacements).toStrictEqual([
+				{
+					name: migratedAllowlistReplacementName,
+					active: true,
+					replacement: {
+						kind: "regex",
+						replacement: {
+							regex: "[^-a-zA-Z0-9._ ]",
+							replacement: "-",
+						},
+					},
+				},
+			]);
+		});
+
+		describe("with fields that older releases did not store", () => {
+			// What version 1.1.2 stores. There is no `trimWhitespace` yet, because it always trimmed.
+			const stored112 = {
 				renameAutomatically: false,
 				addOriginalAlias: false,
-				additionalCharacters: "&+'(),$€",
+				additionalCharacters: "&+",
 				forceLowercase: true,
-				trimWhitespace: false,
+			};
+			// What version 1.0.x stores. There is no `forceLowercase` yet.
+			const stored10x = {
+				renameAutomatically: true,
+				addOriginalAlias: true,
+				additionalCharacters: "&+",
+			};
+
+			test("migrates version 1.1.2 settings and keeps trimming on", () => {
+				const migrated = migrateLoadedSettings(stored112);
+				expect(migrated).toMatchObject({
+					version: 2,
+					renameAutomatically: false,
+					addOriginalAlias: false,
+					forceLowercase: true,
+					trimWhitespace: true,
+				});
+				expect(migrated.customReplacements).toHaveLength(1);
+				expect(migrated).not.toHaveProperty("previousSettings");
 			});
+
+			test("migrates version 1.0.x settings and keeps lowercasing off", () => {
+				const migrated = migrateLoadedSettings(stored10x);
+				expect(migrated).toMatchObject({
+					version: 2,
+					forceLowercase: false,
+					trimWhitespace: true,
+				});
+				expect(migrated.customReplacements).toHaveLength(1);
+			});
+
+			test("gives the new defaults for version 1.1.2 settings with the default characters", () => {
+				const migrated = migrateLoadedSettings({
+					...stored112,
+					additionalCharacters: legacyDefaultAdditionalCharacters,
+				});
+				expect(migrated).toStrictEqual({
+					...defaultSettings,
+					renameAutomatically: false,
+					addOriginalAlias: false,
+					forceLowercase: true,
+				});
+			});
+
+			test("treats missing additional characters as the default", () => {
+				const migrated = migrateLoadedSettings({
+					renameAutomatically: true,
+				});
+				expect(migrated).toStrictEqual(defaultSettings);
+			});
+
+			test("still behaves like version 1.1.2, which always trimmed", () => {
+				const migrated = migrateLoadedSettings(stored112);
+				const replacements = buildReplacements(migrated);
+				const old = legacySettings({
+					...stored112,
+					trimWhitespace: true,
+				});
+				for (const name of ["  Ärger & Co  ", "tab\there", "Ok"]) {
+					expectSameAsLegacy(name, replacements, migrated, old);
+				}
+			});
+
+			test("does not mistake unknown or mistyped data for version 1", () => {
+				for (const loaded of [
+					{ ...stored112, somethingElse: true },
+					{ ...stored112, forceLowercase: "yes" },
+					["a"],
+					"text",
+				]) {
+					expect(migrateLoadedSettings(loaded)).toStrictEqual({
+						...defaultSettings,
+						previousSettings: loaded,
+					});
+				}
+			});
+		});
+
+		test("falls back to defaults and keeps old settings if the old characters cannot form a regex", () => {
+			// A trailing backslash escapes the closing bracket. Version 1 threw on every rename with this.
+			const old = legacySettings({ additionalCharacters: "a\\" });
+			const migrated = migrateLoadedSettings(old);
+			expect(migrated).toStrictEqual({
+				...defaultSettings,
+				previousSettings: old,
+			});
+		});
+
+		describe("behaves like version 1 after migrating", () => {
+			const additionalCharacterSets = [
+				"&+'(),$€",
+				"",
+				"äöü",
+				"[]",
+				"^",
+				"a-f",
+				"?:",
+				'"<>',
+				"\\\\",
+				"-",
+				// Version 1 converted dashes even when they were allowed.
+				"–—",
+				"\n",
+			];
+			const names = [
+				"Plain name",
+				"Ärger mit Übergrößen",
+				'What? Why: because <this> "works" | / \\',
+				"“smart” ‘quotes’ «guillemets»",
+				"dash–en dash—em",
+				"emoji 🎉 and 日本語",
+				"brackets [x] and (y)",
+				"  padded  ",
+				"a^b-c.d_e",
+				"tab\there",
+				"",
+			];
+
+			test.each(additionalCharacterSets)(
+				"for additional characters %j",
+				(additionalCharacters) => {
+					for (const forceLowercase of [false, true]) {
+						for (const trimWhitespace of [false, true]) {
+							const old = legacySettings({
+								additionalCharacters,
+								forceLowercase,
+								trimWhitespace,
+							});
+							const migrated = migrateLoadedSettings(old);
+							const replacements = buildReplacements(migrated);
+							for (const name of names) {
+								expectSameAsLegacy(
+									name,
+									replacements,
+									migrated,
+									old,
+								);
+							}
+						}
+					}
+				},
+			);
 		});
 
 		test("on invalid settings, returns defaults and keeps the invalid settings", () => {
