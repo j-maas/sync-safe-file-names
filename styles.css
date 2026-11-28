@@ -12,7 +12,3 @@
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-s);
 }
-
-.sync-safe-regex-input {
-	font-family: var(--font-monospace);
-}
