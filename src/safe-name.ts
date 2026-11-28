@@ -17,8 +17,8 @@ export const maxNameLength = 255;
 
 export type NormalizeError =
 	| { code: "too-long"; data: { maxLength: number } }
-	| { code: "empty" }
-	| { code: "path-separator" };
+	| { code: "empty"; data: { attempted: string } }
+	| { code: "path-separator"; data: { attempted: string } };
 
 export function describeNormalizeError(error: NormalizeError): string {
 	switch (error.code) {
@@ -38,7 +38,14 @@ export function getSafeFilename(
 ): Result<string, NormalizeError> {
 	const result = normalize(file.basename, replacements, settings);
 	if (!result.success) {
-		return result;
+		const error = result.error;
+		if (error.code === "too-long" || file.extension === "") {
+			return result;
+		}
+		return failure({
+			...error,
+			data: { attempted: error.data.attempted + "." + file.extension },
+		});
 	}
 	if (file.extension === "") {
 		return result;
@@ -82,12 +89,15 @@ export function normalize(
 
 	// An empty name or one made only of dots (".", "..") is not a usable name.
 	if (result.trim() === "" || /^\.+$/.test(result)) {
-		return failure({ code: "empty" });
+		return failure({ code: "empty", data: { attempted: result } });
 	}
 
 	// A separator would move the file to another folder or escape the vault.
 	if (/[/\\]/.test(result)) {
-		return failure({ code: "path-separator" });
+		return failure({
+			code: "path-separator",
+			data: { attempted: result },
+		});
 	}
 
 	return success(result);

@@ -177,13 +177,13 @@ describe("normalize() safeguards", () => {
 	test("rejects names that become empty", () => {
 		expect(
 			normalize("abc", [regex("[a-z]", "")], defaultSettings),
-		).toStrictEqual(failure({ code: "empty" }));
+		).toStrictEqual(failure({ code: "empty", data: { attempted: "" } }));
 	});
 
 	test("rejects names made only of dots", () => {
 		expect(
 			normalize("a.b", [regex("[ab]", "")], defaultSettings),
-		).toStrictEqual(failure({ code: "empty" }));
+		).toStrictEqual(failure({ code: "empty", data: { attempted: "." } }));
 	});
 
 	test("rejects a basename that collapses to empty with an extension", () => {
@@ -192,16 +192,28 @@ describe("normalize() safeguards", () => {
 			[regex("[a-z]", "")],
 			defaultSettings,
 		);
-		expect(result).toStrictEqual(failure({ code: "empty" }));
+		expect(result).toStrictEqual(failure({
+				code: "empty",
+				data: { attempted: ".md" },
+			}),
+		);
 	});
 
 	test("rejects path separators produced by replacements", () => {
 		expect(
 			normalize("x", [regex("x", "../../etc")], defaultSettings),
-		).toStrictEqual(failure({ code: "path-separator" }));
+		).toStrictEqual(failure({
+				code: "path-separator",
+				data: { attempted: "../../etc" },
+			}),
+		);
 		expect(
 			normalize("x", [regex("x", "a\\b")], defaultSettings),
-		).toStrictEqual(failure({ code: "path-separator" }));
+		).toStrictEqual(failure({
+				code: "path-separator",
+				data: { attempted: "a\\b" },
+			}),
+		);
 	});
 });
 

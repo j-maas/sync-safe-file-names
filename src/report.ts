@@ -1,6 +1,11 @@
 import { TFile } from "obsidian";
 import { Path } from "./utils/path";
-import { getSafeFilename, SafeNameSettings } from "./safe-name";
+import {
+	describeNormalizeError,
+	getSafeFilename,
+	NormalizeError,
+	SafeNameSettings,
+} from "./safe-name";
 import { PathMap } from "./utils/pathMap";
 import { Replacement } from "./replacement";
 
@@ -13,12 +18,11 @@ export async function getRenameReport(
 		await getFilesToRename(allFiles, replacements, safeNameSettings);
 
 	const totalUnsafeFiles = filesToRename.length + conflictingFiles.length;
-	const invalidNote =
-		invalidFiles.length === 0
-			? ""
-			: `\n\n${invalidFiles.length} files were skipped because your replacement rules would produce an unusable name (empty, too long, or containing a path separator) for them:\n${invalidFiles.map((file) => `- [[${file.path}]]`).join("\n")}`;
+	const invalidNote = getInvalidNote(invalidFiles);
 	if (totalUnsafeFiles === 0) {
-		return "All files are already sync-safe." + invalidNote;
+		return invalidFiles.length === 0
+			? "All files are already sync-safe."
+			: `No files can be renamed.${invalidNote}`;
 	}
 
 	conflictingFiles.sort((left, right) =>
@@ -49,6 +53,29 @@ export async function getRenameReport(
 	return `${summary}\n\n${tableHeading}\n${tableRows.join("\n")}${invalidNote}`;
 }
 
+function getInvalidNote(invalidFiles: InvalidFileInfo[]): string {
+	if (invalidFiles.length === 0) {
+		return "";
+	}
+
+	const escapeCell = (text: string) => text.replace(/\|/g, "\\|");
+	const rows = [...invalidFiles]
+		.sort((left, right) => left.file.path.localeCompare(right.file.path))
+		.map(({ file, error }) => {
+			const newName =
+				error.code === "too-long"
+					? "-"
+					: `\`${escapeCell(error.data.attempted)}\``;
+			return `| [[${file.path}\\|${escapeCell(file.name)}]] | ${escapeCell(capitalize(describeNormalizeError(error)))} | ${newName} |`;
+		});
+
+	return `\n\n${invalidFiles.length} files were skipped because your replacement rules would produce an unusable name for them:\n\n| Current name | Problem | Resulting name |\n|---|---|---|\n${rows.join("\n")}`;
+}
+
+function capitalize(text: string): string {
+	return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 export async function getFilesToRename(
 	allFiles: TFile[],
 	replacements: Replacement[],
@@ -58,7 +85,7 @@ export async function getFilesToRename(
 
 	let filesToRename: FileRenameInfo[] = [];
 	let conflictingFiles: FileConflictInfo[] = [];
-	const invalidFiles: TFile[] = [];
+	const invalidFiles: InvalidFileInfo[] = [];
 
 	allFiles.forEach((file) => {
 		const safeNameResult = getSafeFilename(
@@ -67,7 +94,7 @@ export async function getFilesToRename(
 			safeNameSettings,
 		);
 		if (!safeNameResult.success) {
-			invalidFiles.push(file);
+			invalidFiles.push({ file, error: safeNameResult.error });
 			return;
 		}
 		const safeName = safeNameResult.data;
@@ -108,8 +135,13 @@ export type FileRenameResult = {
 	filesToRename: FileRenameInfo[];
 	conflictingFiles: FileConflictInfo[];
 	/** Files for which the replacement rules produce no usable name. */
-	invalidFiles: TFile[];
+	invalidFiles: InvalidFileInfo[];
 	pathMap: PathMap;
+};
+
+export type InvalidFileInfo = {
+	file: TFile;
+	error: NormalizeError;
 };
 
 export type FileRenameInfo = {
