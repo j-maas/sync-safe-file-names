@@ -19,6 +19,8 @@ import {
 	SafeNameSettings,
 	getSafeFoldername,
 	getSafeFilename,
+	describeNormalizeError,
+	NormalizeError,
 } from "./safe-name";
 import { FileRenameInfo, getFilesToRename, getRenameReport } from "./report";
 import { Path } from "./utils/path";
@@ -175,7 +177,11 @@ export default class SyncSafePlugin extends Plugin {
 				}
 			}
 		} else {
-			if (result.error.code === "alreadyExists") {
+			if (result.error.code === "invalidName") {
+				longNotice(
+					`Sync-safe: Did not rename file because the replacement rules would produce an unusable name (${describeNormalizeError(result.error.data.reason)}). Please check your replacement rules.`,
+				);
+			} else if (result.error.code === "alreadyExists") {
 				longNotice(
 					`Sync-safe: Could not rename file to "${result.error.data.safeName}" because that file already exists.`,
 				);
@@ -249,11 +255,18 @@ export default class SyncSafePlugin extends Plugin {
 
 	async triggerRenamingAllFiles() {
 		const allFiles = this.app.vault.getFiles();
-		const { filesToRename, conflictingFiles } = await getFilesToRename(
-			allFiles,
-			this.getReplacements(),
-			this.getSafeNameSettings(),
-		);
+		const { filesToRename, conflictingFiles, invalidFiles } =
+			await getFilesToRename(
+				allFiles,
+				this.getReplacements(),
+				this.getSafeNameSettings(),
+			);
+
+		if (invalidFiles.length > 0) {
+			longNotice(
+				`Sync-safe: ${invalidFiles.length} file(s) are skipped because your replacement rules would produce an unusable name for them. Please check your replacement rules.`,
+			);
+		}
 
 		if (filesToRename.length === 0) {
 			shortNotice(`All file names are already sync-safe.`);
@@ -302,8 +315,14 @@ export default class SyncSafePlugin extends Plugin {
 	async renameSingleFile(
 		file: TAbstractFile,
 	): Promise<Result<RenameResult, RenameError>> {
-		const { previousName, safeName } =
-			this.extractNamesFromAbstractFile(file);
+		const names = this.extractNamesFromAbstractFile(file);
+		if (!names.success) {
+			return failure({
+				code: "invalidName",
+				data: { reason: names.error },
+			});
+		}
+		const { previousName, safeName } = names.data;
 
 		if (previousName === safeName) {
 			return success({ alreadySafe: true, previousName });
@@ -341,10 +360,9 @@ export default class SyncSafePlugin extends Plugin {
 		}
 	}
 
-	extractNamesFromAbstractFile(file: TAbstractFile): {
-		previousName: string;
-		safeName: string;
-	} {
+	extractNamesFromAbstractFile(
+		file: TAbstractFile,
+	): Result<{ previousName: string; safeName: string }, NormalizeError> {
 		if (file instanceof TFolder) {
 			let previousName = file.name;
 
@@ -353,8 +371,11 @@ export default class SyncSafePlugin extends Plugin {
 				this.getReplacements(),
 				this.getSafeNameSettings(),
 			);
+			if (!safeName.success) {
+				return safeName;
+			}
 
-			return { previousName, safeName };
+			return success({ previousName, safeName: safeName.data });
 		} else if (file instanceof TFile) {
 			const previousName = file.name;
 
@@ -363,8 +384,11 @@ export default class SyncSafePlugin extends Plugin {
 				this.getReplacements(),
 				this.getSafeNameSettings(),
 			);
+			if (!safeName.success) {
+				return safeName;
+			}
 
-			return { previousName, safeName };
+			return success({ previousName, safeName: safeName.data });
 		} else {
 			throw new Error(
 				"Unknown file type. File is neither folder nor file.",
@@ -437,6 +461,11 @@ type RenameResult = {
 type MoveFileError = { code: "alreadyExists"; message?: string };
 
 type RenameError =
+	| {
+			code: "invalidName";
+			data: { reason: NormalizeError };
+			message?: string;
+	  }
 	| { code: "alreadyExists"; data: { safeName: string }; message?: string }
 	| { code: "unspecified"; data: { safeName: string }; message?: string };
 

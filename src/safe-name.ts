@@ -8,16 +8,49 @@ export type SafeNameSettings = {
 	trimWhitespace: boolean;
 };
 
+/**
+ * Upper bound for the length of a name while it is being normalized. Most file
+ * systems limit names to 255 bytes. Aborting early prevents replacement rules
+ * that grow their input (e.g. `a` → `aa`, repeated) from exhausting memory.
+ */
+export const maxNameLength = 255;
+
+export type NormalizeError =
+	| { code: "too-long"; data: { maxLength: number } }
+	| { code: "empty" }
+	| { code: "path-separator" };
+
+export function describeNormalizeError(error: NormalizeError): string {
+	switch (error.code) {
+		case "too-long":
+			return `longer than ${error.data.maxLength} characters`;
+		case "empty":
+			return "empty";
+		case "path-separator":
+			return "contains a path separator";
+	}
+}
+
 export function getSafeFilename(
 	file: { basename: string; extension: string },
 	replacements: Replacement[],
 	settings: SafeNameSettings,
-) {
-	let safeName = normalize(file.basename, replacements, settings);
-	if (file.extension !== "") {
-		safeName = safeName + "." + file.extension;
+): Result<string, NormalizeError> {
+	const result = normalize(file.basename, replacements, settings);
+	if (!result.success) {
+		return result;
 	}
-	return safeName;
+	if (file.extension === "") {
+		return result;
+	}
+	const fullName = result.data + "." + file.extension;
+	if (fullName.length > maxNameLength) {
+		return failure({
+			code: "too-long",
+			data: { maxLength: maxNameLength },
+		});
+	}
+	return success(fullName);
 }
 
 export const getSafeFoldername = normalize;
@@ -26,12 +59,18 @@ export function normalize(
 	rawFileName: string,
 	replacements: Replacement[],
 	settings: SafeNameSettings,
-): string {
+): Result<string, NormalizeError> {
 	let result = rawFileName;
 
-	replacements.forEach((replacement) => {
+	for (const replacement of replacements) {
 		result = replacement.replace(result);
-	});
+		if (result.length > maxNameLength) {
+			return failure({
+				code: "too-long",
+				data: { maxLength: maxNameLength },
+			});
+		}
+	}
 
 	if (settings.forceLowercase) {
 		result = result.toLocaleLowerCase();
@@ -41,7 +80,17 @@ export function normalize(
 		result = result.trim();
 	}
 
-	return result;
+	// An empty name or one made only of dots (".", "..") is not a usable name.
+	if (result.trim() === "" || /^\.+$/.test(result)) {
+		return failure({ code: "empty" });
+	}
+
+	// A separator would move the file to another folder or escape the vault.
+	if (/[/\\]/.test(result)) {
+		return failure({ code: "path-separator" });
+	}
+
+	return success(result);
 }
 
 export function getNewAliases(

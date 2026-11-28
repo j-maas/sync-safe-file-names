@@ -1,6 +1,6 @@
 import { TFile } from "obsidian";
 import { Path } from "./utils/path";
-import { normalize, SafeNameSettings } from "./safe-name";
+import { getSafeFilename, SafeNameSettings } from "./safe-name";
 import { PathMap } from "./utils/pathMap";
 import { Replacement } from "./replacement";
 
@@ -9,15 +9,16 @@ export async function getRenameReport(
 	replacements: Replacement[],
 	safeNameSettings: SafeNameSettings,
 ): Promise<string> {
-	const { filesToRename, conflictingFiles } = await getFilesToRename(
-		allFiles,
-		replacements,
-		safeNameSettings,
-	);
+	const { filesToRename, conflictingFiles, invalidFiles } =
+		await getFilesToRename(allFiles, replacements, safeNameSettings);
 
 	const totalUnsafeFiles = filesToRename.length + conflictingFiles.length;
+	const invalidNote =
+		invalidFiles.length === 0
+			? ""
+			: `\n\n${invalidFiles.length} files were skipped because your replacement rules would produce an unusable name (empty, too long, or containing a path separator) for them:\n${invalidFiles.map((file) => `- [[${file.path}]]`).join("\n")}`;
 	if (totalUnsafeFiles === 0) {
-		return "All files are already sync-safe.";
+		return "All files are already sync-safe." + invalidNote;
 	}
 
 	conflictingFiles.sort((left, right) =>
@@ -45,7 +46,7 @@ export async function getRenameReport(
 
 	const tableRows = conflictTableRows.concat(renameTableRows);
 
-	return `${summary}\n\n${tableHeading}\n${tableRows.join("\n")}`;
+	return `${summary}\n\n${tableHeading}\n${tableRows.join("\n")}${invalidNote}`;
 }
 
 export async function getFilesToRename(
@@ -57,9 +58,19 @@ export async function getFilesToRename(
 
 	let filesToRename: FileRenameInfo[] = [];
 	let conflictingFiles: FileConflictInfo[] = [];
+	const invalidFiles: TFile[] = [];
 
 	allFiles.forEach((file) => {
-		const safeName = normalize(file.name, replacements, safeNameSettings);
+		const safeNameResult = getSafeFilename(
+			file,
+			replacements,
+			safeNameSettings,
+		);
+		if (!safeNameResult.success) {
+			invalidFiles.push(file);
+			return;
+		}
+		const safeName = safeNameResult.data;
 		const isAlreadySafe = file.name === safeName;
 
 		if (isAlreadySafe) {
@@ -88,6 +99,7 @@ export async function getFilesToRename(
 	return {
 		filesToRename,
 		conflictingFiles,
+		invalidFiles,
 		pathMap,
 	};
 }
@@ -95,6 +107,8 @@ export async function getFilesToRename(
 export type FileRenameResult = {
 	filesToRename: FileRenameInfo[];
 	conflictingFiles: FileConflictInfo[];
+	/** Files for which the replacement rules produce no usable name. */
+	invalidFiles: TFile[];
 	pathMap: PathMap;
 };
 

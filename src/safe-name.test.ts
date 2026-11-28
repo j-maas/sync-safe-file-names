@@ -2,12 +2,13 @@ import { describe, expect, test } from "@jest/globals";
 import {
 	getNewAliases,
 	getSafeFilename,
+	maxNameLength,
 	normalize,
 	SafeNameSettings,
 } from "./safe-name";
 import { failure, success } from "./utils/result";
 import { recommendedReplacementSettings } from "./settings";
-import { LiteralReplacement } from "./replacement";
+import { LiteralReplacement, RegexReplacement } from "./replacement";
 import { NonEmptyString } from "./utils/nonEmptyString";
 
 const recommendedReplacements = recommendedReplacementSettings.map((setting) =>
@@ -30,7 +31,7 @@ describe("normalize()", () => {
 			recommendedReplacements,
 			defaultSettings,
 		);
-		expect(result).toBe(input);
+		expect(result).toStrictEqual(success(input));
 	});
 
 	test("replaces unsafe characters", () => {
@@ -40,7 +41,7 @@ describe("normalize()", () => {
 			recommendedReplacements,
 			defaultSettings,
 		);
-		expect(result).toBe("This is not valid-.md");
+		expect(result).toStrictEqual(success("This is not valid-.md"));
 	});
 
 	test("sanitizes file name without file extension", () => {
@@ -50,7 +51,7 @@ describe("normalize()", () => {
 			recommendedReplacements,
 			defaultSettings,
 		);
-		expect(result).toBe("This has no file extension-");
+		expect(result).toStrictEqual(success("This has no file extension-"));
 	});
 
 	test("trims outer whitespace", () => {
@@ -60,7 +61,7 @@ describe("normalize()", () => {
 			recommendedReplacements,
 			defaultSettings,
 		);
-		expect(result).toBe("There is whitespace.md");
+		expect(result).toStrictEqual(success("There is whitespace.md"));
 	});
 
 	describe("lowercase", () => {
@@ -70,7 +71,7 @@ describe("normalize()", () => {
 				...defaultSettings,
 				forceLowercase: true,
 			});
-			expect(result).toBe("my file name");
+			expect(result).toStrictEqual(success("my file name"));
 		});
 
 		test("preserves case when forceLowercase is omitted", () => {
@@ -80,7 +81,7 @@ describe("normalize()", () => {
 				recommendedReplacements,
 				defaultSettings,
 			);
-			expect(result).toBe("My File Name");
+			expect(result).toStrictEqual(success("My File Name"));
 		});
 
 		test("forceLowercase still trims and replaces unsafe characters", () => {
@@ -89,7 +90,7 @@ describe("normalize()", () => {
 				...defaultSettings,
 				forceLowercase: true,
 			});
-			expect(result).toBe("bad-name");
+			expect(result).toStrictEqual(success("bad-name"));
 		});
 
 		test("whitespace trimming can be deactivated", () => {
@@ -98,7 +99,7 @@ describe("normalize()", () => {
 				...defaultSettings,
 				trimWhitespace: false,
 			});
-			expect(result).toBe(" Bad-Name ");
+			expect(result).toStrictEqual(success(" Bad-Name "));
 		});
 
 		test("whitespace trimming can be deactivated while lowercasing", () => {
@@ -108,7 +109,7 @@ describe("normalize()", () => {
 				forceLowercase: true,
 				trimWhitespace: false,
 			});
-			expect(result).toBe(" bad-name ");
+			expect(result).toStrictEqual(success(" bad-name "));
 		});
 	});
 
@@ -126,7 +127,7 @@ describe("normalize()", () => {
 					...defaultSettings,
 				},
 			);
-			expect(result).toBe("as-f.md");
+			expect(result).toStrictEqual(success("as-f.md"));
 		});
 
 		test("works without file extension", () => {
@@ -142,8 +143,53 @@ describe("normalize()", () => {
 					...defaultSettings,
 				},
 			);
-			expect(result).toBe("as-f");
+			expect(result).toStrictEqual(success("as-f"));
 		});
+	});
+});
+
+describe("normalize() safeguards", () => {
+	const regex = (r: string, repl: string) => {
+		const result = RegexReplacement.from(r, repl);
+		if (!result.success) throw new Error("invalid test regex");
+		return result.data;
+	};
+
+	test("aborts a cascading replacement bomb", () => {
+		const doubling = Array.from({ length: 40 }, () => regex("a", "aa"));
+		expect(normalize("a", doubling, defaultSettings)).toStrictEqual(
+			failure({ code: "too-long", data: { maxLength: maxNameLength } }),
+		);
+	});
+
+	test("rejects names that become empty", () => {
+		expect(
+			normalize("abc", [regex("[a-z]", "")], defaultSettings),
+		).toStrictEqual(failure({ code: "empty" }));
+	});
+
+	test("rejects names made only of dots", () => {
+		expect(
+			normalize("a.b", [regex("[ab]", "")], defaultSettings),
+		).toStrictEqual(failure({ code: "empty" }));
+	});
+
+	test("rejects a basename that collapses to empty with an extension", () => {
+		const result = getSafeFilename(
+			{ basename: "abc", extension: "md" },
+			[regex("[a-z]", "")],
+			defaultSettings,
+		);
+		expect(result).toStrictEqual(failure({ code: "empty" }));
+	});
+
+	test("rejects path separators produced by replacements", () => {
+		expect(
+			normalize("x", [regex("x", "../../etc")], defaultSettings),
+		).toStrictEqual(failure({ code: "path-separator" }));
+		expect(
+			normalize("x", [regex("x", "a\\b")], defaultSettings),
+		).toStrictEqual(failure({ code: "path-separator" }));
 	});
 });
 
