@@ -7,14 +7,11 @@ import {
 } from "./safe-name";
 import { failure, success } from "./utils/result";
 import { recommendedReplacementSettings } from "./settings";
-import { LiteralReplacement } from "./replacement";
+import { LiteralReplacement, Replacement } from "./replacement";
 import { NonEmptyString } from "./utils/nonEmptyString";
 
 const recommendedReplacements = recommendedReplacementSettings.map((setting) =>
-	LiteralReplacement.from(
-		setting.replacement.characters,
-		setting.replacement.replacement,
-	),
+	LiteralReplacement.deserialize(setting.replacement.replacement),
 );
 
 const defaultSettings: SafeNameSettings = {
@@ -71,6 +68,17 @@ describe("normalize()", () => {
 				forceLowercase: true,
 			});
 			expect(result).toBe("my file name");
+		});
+
+		test("lowercases before replacing, so allowed lowercase letters survive", () => {
+			const allowLowercaseUmlaut: Replacement = {
+				replace: (input) => input.replace(/[^a-zä ]/g, "-"),
+			};
+			const result = normalize("Ärger", [allowLowercaseUmlaut], {
+				...defaultSettings,
+				forceLowercase: true,
+			});
+			expect(result).toBe("ärger");
 		});
 
 		test("preserves case when forceLowercase is omitted", () => {

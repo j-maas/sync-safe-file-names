@@ -22,7 +22,11 @@ import {
 } from "./safe-name";
 import { FileRenameInfo, getFilesToRename, getRenameReport } from "./report";
 import { Path } from "./utils/path";
-import { migrateLoadedSettings, SyncSafeSettings } from "./settings";
+import {
+	buildReplacements,
+	migrateLoadedSettings,
+	SyncSafeSettings,
+} from "./settings";
 import {
 	LiteralReplacement,
 	LiteralReplacementSerialized,
@@ -199,52 +203,14 @@ export default class SyncSafePlugin extends Plugin {
 	}
 
 	getReplacements(): Replacement[] {
-		const systemReplacements: ReplacementSettings[] =
-			this.settings.systemReplacements.map((replSetting) => {
-				return {
-					active: replSetting.active,
-					replacement: {
-						kind: "literal",
-						replacement: replSetting.replacement,
-					},
-				};
-			});
-		const customReplacements: ReplacementSettings[] =
-			this.settings.customReplacements.map((replSetting) => {
-				return {
-					active: replSetting.active,
-					replacement: replSetting.replacement,
-				};
-			});
-		const allReplacements = systemReplacements.concat(customReplacements);
-
-		return allReplacements
-			.filter((replSetting) => replSetting.active)
-			.map((replSetting) => {
-				if (replSetting.replacement.kind === "literal") {
-					const repl = replSetting.replacement.replacement;
-					return LiteralReplacement.from(
-						repl.characters,
-						repl.replacement,
-					);
-				} else if (replSetting.replacement.kind === "regex") {
-					const repl = replSetting.replacement.replacement;
-					const result = RegexReplacement.from(
-						repl.regex,
-						repl.replacement,
-					);
-					if (!result.success) {
-						longNotice(
-							"Sync-safe: There is an unexpected error with your settings.",
-						);
-						throw new Error(
-							`Serialized regex '${repl.regex}' is invalid.`,
-						);
-					}
-					return result.data;
-				}
-				throw new Error(`Unknown replacement kind.`);
-			});
+		try {
+			return buildReplacements(this.settings);
+		} catch (error) {
+			longNotice(
+				"Sync-safe: There is an unexpected error with your settings.",
+			);
+			throw error;
+		}
 	}
 
 	async triggerRenamingAllFiles() {
@@ -422,11 +388,6 @@ export default class SyncSafePlugin extends Plugin {
 	}
 }
 
-type ReplacementSettings = {
-	active: boolean;
-	replacement: ReplacementSerialized;
-};
-
 type RenameResult = {
 	alreadySafe: boolean;
 	aliasError?: InsertAliasError;
@@ -540,7 +501,7 @@ class SyncSafeSettingTab extends PluginSettingTab {
 											beforeChars:
 												"If active, replaces any ",
 											input: getCharsFragment(
-												replSettings.replacement.characters.unpack(),
+												replSettings.replacement.replacement.characters.unpack(),
 											),
 											afterChars:
 												" with what you enter in the textbox. If it is empty, they are removed.",
@@ -549,7 +510,7 @@ class SyncSafeSettingTab extends PluginSettingTab {
 									.addText((text) => {
 										text.setValue(
 											replSettings.replacement
-												.replacement,
+												.replacement.replacement,
 										).onChange(async (value) => {
 											const index =
 												this.plugin.settings.systemReplacements.findIndex(
@@ -559,7 +520,7 @@ class SyncSafeSettingTab extends PluginSettingTab {
 												);
 											this.plugin.settings.systemReplacements[
 												index
-											].replacement.replacement = value;
+											].replacement.replacement.replacement = value;
 
 											await this.plugin.saveSettings();
 											this.update();
@@ -590,9 +551,9 @@ class SyncSafeSettingTab extends PluginSettingTab {
 			},
 			{
 				type: "list",
-				heading: "Replacements",
-				desc: "Add your own replacements. First, the active recommmended replacements run. Then your active replacements run in the order they are here.",
-				emptyState: "No replacements yet.",
+				heading: "Custom replacements",
+				desc: "Add your own replacements. First, the active recommended replacements run. Then your active custom replacements run in the order they are here.",
+				emptyState: "No custom replacements yet.",
 				addItem: {
 					name: "Add replacement",
 					action: () =>
@@ -688,7 +649,7 @@ class SyncSafeSettingTab extends PluginSettingTab {
 				items: [
 					{
 						name: "Lowercase",
-						desc: "If active, converts all uppercase letters to lowercase.",
+						desc: "If active, converts all uppercase letters to lowercase. This happens before the replacements below are applied, so replacements only see lowercase letters.",
 						control: { type: "toggle", key: "forceLowercase" },
 					},
 					{

@@ -29,13 +29,13 @@ export function normalize(
 ): string {
 	let result = rawFileName;
 
-	replacements.forEach((replacement) => {
-		result = replacement.replace(result);
-	});
-
 	if (settings.forceLowercase) {
 		result = result.toLocaleLowerCase();
 	}
+
+	replacements.forEach((replacement) => {
+		result = replacement.replace(result);
+	});
 
 	if (settings.trimWhitespace) {
 		result = result.trim();

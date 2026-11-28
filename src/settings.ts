@@ -1,6 +1,9 @@
 import * as z from "zod";
 import {
-	LiteralReplacementSerialized,
+	LiteralReplacement,
+	LiteralReplacementKindSerialized,
+	RegexReplacement,
+	Replacement,
 	ReplacementSerialized,
 } from "./replacement";
 import { NonEmptyString } from "./utils/nonEmptyString";
@@ -8,7 +11,7 @@ import { NonEmptyString } from "./utils/nonEmptyString";
 export const SystemReplacementSetting = z.object({
 	id: z.string(),
 	name: z.string(),
-	replacement: LiteralReplacementSerialized,
+	replacement: LiteralReplacementKindSerialized,
 	active: z.boolean(),
 });
 export type SystemReplacementSetting = z.infer<typeof SystemReplacementSetting>;
@@ -41,8 +44,11 @@ export const recommendedReplacementSettings: SystemReplacementSetting[] = [
 		id: osReplacementId,
 		name: "Operating system compatibility",
 		replacement: {
-			characters: NonEmptyString.fromStringOrThrow('<>:"/\\|?*'),
-			replacement: "-",
+			kind: "literal",
+			replacement: {
+				characters: NonEmptyString.fromStringOrThrow('<>:"/\\|?*'),
+				replacement: "-",
+			},
 		},
 		active: true,
 	},
@@ -50,8 +56,11 @@ export const recommendedReplacementSettings: SystemReplacementSetting[] = [
 		id: quotesReplacementId,
 		name: "Quotes",
 		replacement: {
-			characters: NonEmptyString.fromStringOrThrow("“”‘’«»„‚"),
-			replacement: "'",
+			kind: "literal",
+			replacement: {
+				characters: NonEmptyString.fromStringOrThrow("“”‘’«»„‚"),
+				replacement: "'",
+			},
 		},
 		active: true,
 	},
@@ -59,8 +68,11 @@ export const recommendedReplacementSettings: SystemReplacementSetting[] = [
 		id: dashesReplacementId,
 		name: "Dashes",
 		replacement: {
-			characters: NonEmptyString.fromStringOrThrow("—–"),
-			replacement: "-",
+			kind: "literal",
+			replacement: {
+				characters: NonEmptyString.fromStringOrThrow("—–"),
+				replacement: "-",
+			},
 		},
 		active: true,
 	},
@@ -103,13 +115,80 @@ export function migrateLoadedSettings(
 	};
 }
 
+/**
+ * The default of the `additionalCharacters` setting in version 1. Users who never changed it get the new default behavior instead of a migrated rule.
+ */
+export const legacyDefaultAdditionalCharacters =
+	"&+'(),$€ÄäÖöÜüßÀàÉéÈèÇçÂâÊêËëÏïÎîÔôŒœÆæ";
+
+// Characters that version 1 always allowed.
+const legacyBaseCharacters = "-a-zA-Z0-9._ ";
+
+export const migratedAllowlistReplacementName =
+	"Settings from version 1: Replace all except allowed characters";
+
 function migrateSettings(settings: SyncSafeSettingsV1): SyncSafeSettings {
-	return {
-		...settings,
+	const { additionalCharacters, ...unchangedSettings } = settings;
+	const migrated: SyncSafeSettings = {
+		...unchangedSettings,
 		version: 2,
 		systemReplacements: recommendedReplacementSettings,
 		customReplacements: [],
 	};
+
+	if (additionalCharacters === legacyDefaultAdditionalCharacters) {
+		return migrated;
+	}
+
+	// Version 1 allowed only a fixed set of characters plus the additional ones and replaced everything else with a hyphen. To preserve that, we add a regex replacement that does exactly this.
+	// The regex is constructed like in version 1, including how it handles brackets.
+	const allowedCharacters = additionalCharacters.replace(/[[\]]/g, "");
+	const regex = `[^${legacyBaseCharacters}${allowedCharacters}]`;
+	if (!RegexReplacement.from(regex, "-").success) {
+		// Version 1 could not work with these settings either. Fall back to the new defaults, but keep the old settings around.
+		return { ...migrated, previousSettings: settings };
+	}
+
+	// Version 1 only converted dashes. The other recommended rules would change which characters survive, so they stay off.
+	migrated.systemReplacements = recommendedReplacementSettings.map(
+		(setting) =>
+			setting.id === dashesReplacementId
+				? setting
+				: { ...setting, active: false },
+	);
+	migrated.customReplacements.push({
+		name: migratedAllowlistReplacementName,
+		active: true,
+		replacement: {
+			kind: "regex",
+			replacement: { regex, replacement: "-" },
+		},
+	});
+	return migrated;
+}
+
+/**
+ * Creates the replacements that are active in the settings, system replacements first.
+ * @throws If a stored regex is invalid.
+ */
+export function buildReplacements(settings: SyncSafeSettings): Replacement[] {
+	return [...settings.systemReplacements, ...settings.customReplacements]
+		.filter((setting) => setting.active)
+		.map((setting) => toReplacement(setting.replacement));
+}
+
+function toReplacement(serialized: ReplacementSerialized): Replacement {
+	if (serialized.kind === "literal") {
+		return LiteralReplacement.deserialize(serialized.replacement);
+	}
+
+	const result = RegexReplacement.deserialize(serialized.replacement);
+	if (!result.success) {
+		throw new Error(
+			`Serialized regex '${serialized.replacement.regex}' is invalid.`,
+		);
+	}
+	return result.data;
 }
 
 const SyncSafeSettingsV1 = z.compile(

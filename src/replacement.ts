@@ -120,12 +120,18 @@ export type RegexReplacementSerialized = z.infer<
 	typeof RegexReplacementSerialized
 >;
 
+export const LiteralReplacementKindSerialized = z.object({
+	kind: z.literal("literal"),
+	replacement: LiteralReplacementSerialized,
+});
+
+export type LiteralReplacementKindSerialized = z.infer<
+	typeof LiteralReplacementKindSerialized
+>;
+
 export const ReplacementSerialized = z.compile(
 	z.discriminatedUnion("kind", [
-		z.object({
-			kind: z.literal("literal"),
-			replacement: LiteralReplacementSerialized,
-		}),
+		LiteralReplacementKindSerialized,
 		z.object({
 			kind: z.literal("regex"),
 			replacement: RegexReplacementSerialized,
