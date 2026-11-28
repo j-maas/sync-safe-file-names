@@ -20,7 +20,7 @@ export async function getRenameReport(
 	const totalUnsafeFiles =
 		filesToRename.length + conflictingFiles.length + invalidFiles.length;
 	if (totalUnsafeFiles === 0) {
-		return "All files are already sync-safe.";
+		return `All ${allFiles.length} files are already sync-safe.`;
 	}
 
 	const escapeCell = (text: string) => text.replace(/\|/g, "\\|");
@@ -56,7 +56,8 @@ export async function getRenameReport(
 		);
 
 	const problemCount = conflictingFiles.length + invalidFiles.length;
-	const summary = `${totalUnsafeFiles} files should be renamed to be sync-safe: ${filesToRename.length} can be renamed, ${problemCount} have problems.`;
+	const safeCount = allFiles.length - totalUnsafeFiles;
+	const summary = `${totalUnsafeFiles} files should be renamed to be sync-safe: ${filesToRename.length} can be renamed, ${problemCount} have problems. ${safeCount} files are already sync-safe.`;
 	const tableHeading =
 		"| Current path | Current name | Safe name | Rename possible |\n|---|---|---|---|";
 

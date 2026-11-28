@@ -31,6 +31,7 @@ import {
 	buildReplacements,
 	defaultMaxNameLength,
 	migrateLoadedSettings,
+	recommendedReplacements,
 	SyncSafeSettings,
 } from "./settings";
 import {
@@ -610,65 +611,46 @@ class SyncSafeSettingTab extends PluginSettingTab {
 				type: "list",
 				heading: "Recommended replacements",
 				desc: "These are the recommended replacements to make your files sync-safe. You choose which of these you want to toggle on.",
-				items: this.plugin.settings.systemReplacements.map(
-					(replSettings) => {
-						return {
-							name: replSettings.name,
-							render: (setting) => {
-								setting
-									.setDesc(
-										getDescWithInput({
-											beforeChars:
-												"If active, replaces any ",
-											input: getCharsFragment(
-												replSettings.replacement.replacement.characters.unpack(),
-											),
-											afterChars:
-												" with what you enter in the textbox. If it is empty, they are removed.",
-										}),
-									)
-									.addText((text) => {
-										text.setValue(
-											replSettings.replacement.replacement
-												.replacement,
-										).onChange(async (value) => {
-											const index =
-												this.plugin.settings.systemReplacements.findIndex(
+				items: recommendedReplacements.map((recommended) => {
+					return {
+						name: recommended.name,
+						render: (setting) => {
+							setting
+								.setDesc(
+									getDescWithInputAndRepl({
+										beforeChars: "If active, replaces any ",
+										input: getCharsFragment(
+											recommended.characters.unpack(),
+										),
+										betweenCharsAndReplacement: " with ",
+										replacement: recommended.replacement,
+										afterReplacement: ".",
+									}),
+								)
+								.addToggle((toggle) =>
+									toggle
+										.setValue(
+											this.plugin.settings.systemReplacements.find(
+												(r) => r.id === recommended.id,
+											)?.active ?? false,
+										)
+										.onChange(async (value) => {
+											const stored =
+												this.plugin.settings.systemReplacements.find(
 													(r) =>
-														r.id ===
-														replSettings.id,
+														r.id === recommended.id,
 												);
-											this.plugin.settings.systemReplacements[
-												index
-											].replacement.replacement.replacement =
-												value;
+											if (stored) {
+												stored.active = value;
+											}
 
 											await this.plugin.saveSettings();
 											this.update();
-										});
-									})
-									.addToggle((toggle) =>
-										toggle
-											.setValue(replSettings.active)
-											.onChange(async (value) => {
-												const index =
-													this.plugin.settings.systemReplacements.findIndex(
-														(r) =>
-															r.id ===
-															replSettings.id,
-													);
-												this.plugin.settings.systemReplacements[
-													index
-												].active = value;
-
-												await this.plugin.saveSettings();
-												this.update();
-											}),
-									);
-							},
-						};
-					},
-				),
+										}),
+								);
+						},
+					};
+				}),
 			},
 			{
 				type: "list",

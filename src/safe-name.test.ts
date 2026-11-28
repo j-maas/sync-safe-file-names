@@ -10,7 +10,7 @@ import {
 import { failure, success } from "./utils/result";
 import {
 	defaultMaxNameLength,
-	recommendedReplacementSettings,
+	recommendedReplacements as recommendedReplacementDefinitions,
 } from "./settings";
 import {
 	LiteralReplacement,
@@ -19,8 +19,9 @@ import {
 } from "./replacement";
 import { NonEmptyString } from "./utils/nonEmptyString";
 
-const recommendedReplacements = recommendedReplacementSettings.map((setting) =>
-	LiteralReplacement.deserialize(setting.replacement.replacement),
+const recommendedReplacements = recommendedReplacementDefinitions.map(
+	(definition) =>
+		LiteralReplacement.from(definition.characters, definition.replacement),
 );
 
 const defaultSettings: SafeNameSettings = {

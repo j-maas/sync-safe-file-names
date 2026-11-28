@@ -6,7 +6,6 @@ import {
 	legacyDefaultAdditionalCharacters,
 	migratedAllowlistReplacementName,
 	migrateLoadedSettings,
-	recommendedReplacementSettings,
 	SyncSafeSettings,
 } from "./settings";
 import { normalize } from "./safe-name";
@@ -79,10 +78,83 @@ describe("SyncSafeSettings", () => {
 			expect(migrated).toStrictEqual(defaultSettings);
 		});
 
+		describe("recommended replacements", () => {
+			const stored = (systemReplacements: unknown) => ({
+				...SyncSafeSettings.encode(defaultSettings),
+				systemReplacements,
+			});
+
+			test("adds replacements without a stored switch as active", () => {
+				const migrated = migrateLoadedSettings(
+					stored([{ id: "os", active: false }]),
+				);
+				expect(migrated.systemReplacements).toStrictEqual([
+					{ id: "os", active: false },
+					{ id: "quotes", active: true },
+					{ id: "dashes", active: true },
+				]);
+			});
+
+			test("drops unknown ids and restores the order", () => {
+				const migrated = migrateLoadedSettings(
+					stored([
+						{ id: "dashes", active: false },
+						{ id: "unknown", active: true },
+						{ id: "os", active: true },
+					]),
+				);
+				expect(migrated.systemReplacements).toStrictEqual([
+					{ id: "os", active: true },
+					{ id: "quotes", active: true },
+					{ id: "dashes", active: false },
+				]);
+			});
+
+			test("ignores replacement definitions stored in the settings", () => {
+				const migrated = migrateLoadedSettings(
+					stored([
+						{
+							id: "os",
+							name: "Changed",
+							active: true,
+							replacement: {
+								kind: "literal",
+								replacement: {
+									characters: "x",
+									replacement: "y",
+								},
+							},
+						},
+					]),
+				);
+				expect(migrated.systemReplacements[0]).toStrictEqual({
+					id: "os",
+					active: true,
+				});
+				expect(
+					normalize("a:b", buildReplacements(migrated), {
+						forceLowercase: false,
+						trimWhitespace: true,
+						maxNameLength: 255,
+					}),
+				).toStrictEqual(success("a-b"));
+			});
+
+			test("replaces a backslash by default", () => {
+				expect(
+					normalize("a\\b", buildReplacements(defaultSettings), {
+						forceLowercase: false,
+						trimWhitespace: true,
+						maxNameLength: 255,
+					}),
+				).toStrictEqual(success("a-b"));
+			});
+		});
+
 		test("passes valid settings through", () => {
 			const loadedSettings: SyncSafeSettings = {
 				version: 2,
-				systemReplacements: recommendedReplacementSettings,
+				systemReplacements: defaultSettings.systemReplacements,
 				customReplacements: [],
 				renameAutomatically: false,
 				addOriginalAlias: false,
@@ -149,10 +221,12 @@ describe("SyncSafeSettings", () => {
 				forceLowercase: false,
 				trimWhitespace: false,
 				maxNameLength: 255,
-				systemReplacements: recommendedReplacementSettings.map((s) => ({
-					...s,
-					active: s.id === dashesReplacementId,
-				})),
+				systemReplacements: defaultSettings.systemReplacements.map(
+					(s) => ({
+						...s,
+						active: s.id === dashesReplacementId,
+					}),
+				),
 				customReplacements: [
 					{
 						name: migratedAllowlistReplacementName,
@@ -174,7 +248,7 @@ describe("SyncSafeSettings", () => {
 				legacySettings({ additionalCharacters: "" }),
 			);
 			expect(migrated.systemReplacements).toStrictEqual(
-				recommendedReplacementSettings.map((s) => ({
+				defaultSettings.systemReplacements.map((s) => ({
 					...s,
 					active: s.id === dashesReplacementId,
 				})),

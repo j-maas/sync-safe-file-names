@@ -23,6 +23,23 @@ describe("LiteralReplacement", () => {
 		const replaced = replacement.replace(input);
 		expect(replaced).toBe("()b()()ef");
 	});
+
+	test.each(["\\", "]", "^", "-", "[", "a-z", "^]"])(
+		"matches the special character(s) %s literally",
+		(characters) => {
+			const replacement = LiteralReplacement.from(
+				NonEmptyString.fromStringOrThrow(characters),
+				"_",
+			);
+			const input = `b${characters}c`;
+			const expected = [...input]
+				.map((c) => (characters.includes(c) ? "_" : c))
+				.join("");
+			expect(replacement.replace(input)).toBe(expected);
+			// Characters that were not given must stay.
+			expect(replacement.replace("bcd")).toBe("bcd");
+		},
+	);
 });
 
 describe("RegexReplacement", () => {

@@ -1,7 +1,6 @@
 import * as z from "zod";
 import {
 	LiteralReplacement,
-	LiteralReplacementKindSerialized,
 	RegexReplacement,
 	Replacement,
 	ReplacementSerialized,
@@ -16,8 +15,6 @@ export const defaultMaxNameLength = 255;
 
 export const SystemReplacementSetting = z.object({
 	id: z.string(),
-	name: z.string(),
-	replacement: LiteralReplacementKindSerialized,
 	active: z.boolean(),
 });
 export type SystemReplacementSetting = z.infer<typeof SystemReplacementSetting>;
@@ -50,49 +47,61 @@ export type SyncSafeSettings = z.infer<typeof SyncSafeSettings>;
 export const osReplacementId = "os";
 export const quotesReplacementId = "quotes";
 export const dashesReplacementId = "dashes";
-export const recommendedReplacementSettings: SystemReplacementSetting[] = [
+export type RecommendedReplacement = {
+	id: string;
+	name: string;
+	characters: NonEmptyString;
+	replacement: string;
+};
+
+/**
+ * The recommended replacements, in the order they run.
+ */
+export const recommendedReplacements: RecommendedReplacement[] = [
 	{
 		id: osReplacementId,
 		name: "Operating system compatibility",
-		replacement: {
-			kind: "literal",
-			replacement: {
-				characters: NonEmptyString.fromStringOrThrow('<>:"/\\|?*'),
-				replacement: "-",
-			},
-		},
-		active: true,
+		characters: NonEmptyString.fromStringOrThrow('<>:"/\\|?*'),
+		replacement: "-",
 	},
 	{
 		id: quotesReplacementId,
 		name: "Quotes",
-		replacement: {
-			kind: "literal",
-			replacement: {
-				characters: NonEmptyString.fromStringOrThrow("“”‘’«»„‚"),
-				replacement: "'",
-			},
-		},
-		active: true,
+		characters: NonEmptyString.fromStringOrThrow("“”‘’«»„‚"),
+		replacement: "'",
 	},
 	{
 		id: dashesReplacementId,
 		name: "Dashes",
-		replacement: {
-			kind: "literal",
-			replacement: {
-				characters: NonEmptyString.fromStringOrThrow("—–"),
-				replacement: "-",
-			},
-		},
-		active: true,
+		characters: NonEmptyString.fromStringOrThrow("—–"),
+		replacement: "-",
 	},
 ];
+
+function systemReplacementSettings(
+	isActive: (id: string) => boolean,
+): SystemReplacementSetting[] {
+	return recommendedReplacements.map(({ id }) => ({
+		id,
+		active: isActive(id),
+	}));
+}
+
+/**
+ * Makes the stored switches match the hard-coded recommended replacements: unknown ids are dropped, and replacements without a stored switch (e.g. newly added ones) are active.
+ */
+function reconcileSystemReplacements(
+	stored: SystemReplacementSetting[],
+): SystemReplacementSetting[] {
+	return systemReplacementSettings(
+		(id) => stored.find((setting) => setting.id === id)?.active ?? true,
+	);
+}
 
 export const defaultSettings: SyncSafeSettings = {
 	version: 2,
 	renameAutomatically: true,
-	systemReplacements: recommendedReplacementSettings,
+	systemReplacements: systemReplacementSettings(() => true),
 	customReplacements: [],
 	addOriginalAlias: true,
 	originalNameProperty: "aliases",
@@ -117,7 +126,12 @@ export function migrateLoadedSettings(
 
 	const currentSettingsResult = SyncSafeSettings.safeParse(loadedSettings);
 	if (currentSettingsResult.success) {
-		return currentSettingsResult.data;
+		return {
+			...currentSettingsResult.data,
+			systemReplacements: reconcileSystemReplacements(
+				currentSettingsResult.data.systemReplacements,
+			),
+		};
 	}
 
 	const v1SettingsResult = SyncSafeSettingsV1.safeParse(loadedSettings);
@@ -142,14 +156,14 @@ export const legacyDefaultAdditionalCharacters =
 const legacyBaseCharacters = "-a-zA-Z0-9._ ";
 
 export const migratedAllowlistReplacementName =
-	"Settings from version 1: Replace all except allowed characters";
+	"Allowed characters (migrated from version 1)";
 
 function migrateSettings(settings: SyncSafeSettingsV1): SyncSafeSettings {
 	const { additionalCharacters, ...unchangedSettings } = settings;
 	const migrated: SyncSafeSettings = {
 		...unchangedSettings,
 		version: 2,
-		systemReplacements: recommendedReplacementSettings,
+		systemReplacements: systemReplacementSettings(() => true),
 		customReplacements: [],
 		originalNameProperty: defaultSettings.originalNameProperty,
 		originalNameFormat: defaultSettings.originalNameFormat,
@@ -170,11 +184,8 @@ function migrateSettings(settings: SyncSafeSettingsV1): SyncSafeSettings {
 	}
 
 	// Version 1 only converted dashes. The other recommended rules would change which characters survive, so they stay off.
-	migrated.systemReplacements = recommendedReplacementSettings.map(
-		(setting) =>
-			setting.id === dashesReplacementId
-				? setting
-				: { ...setting, active: false },
+	migrated.systemReplacements = systemReplacementSettings(
+		(id) => id === dashesReplacementId,
 	);
 	migrated.customReplacements.push({
 		name: migratedAllowlistReplacementName,
@@ -192,9 +203,23 @@ function migrateSettings(settings: SyncSafeSettingsV1): SyncSafeSettings {
  * @throws If a stored regex is invalid.
  */
 export function buildReplacements(settings: SyncSafeSettings): Replacement[] {
-	return [...settings.systemReplacements, ...settings.customReplacements]
+	const activeSystemIds = new Set(
+		settings.systemReplacements
+			.filter((setting) => setting.active)
+			.map((setting) => setting.id),
+	);
+	const system = recommendedReplacements
+		.filter((recommended) => activeSystemIds.has(recommended.id))
+		.map((recommended) =>
+			LiteralReplacement.from(
+				recommended.characters,
+				recommended.replacement,
+			),
+		);
+	const custom = settings.customReplacements
 		.filter((setting) => setting.active)
 		.map((setting) => toReplacement(setting.replacement));
+	return [...system, ...custom];
 }
 
 function toReplacement(serialized: ReplacementSerialized): Replacement {

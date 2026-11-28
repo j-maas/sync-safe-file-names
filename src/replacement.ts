@@ -17,7 +17,9 @@ export class LiteralReplacement implements Replacement {
 		characters: NonEmptyString,
 		replacement: string,
 	): LiteralReplacement {
-		const regex = new RegExp(`[${characters.unpack()}]`, "g");
+		// Inside a character class, these characters have a special meaning. Escape them so that every given character is matched literally.
+		const escaped = characters.unpack().replace(/[\\\]^-]/g, "\\$&");
+		const regex = new RegExp(`[${escaped}]`, "g");
 		return new LiteralReplacement(regex, characters, replacement);
 	}
 
