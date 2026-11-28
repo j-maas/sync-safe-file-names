@@ -33,7 +33,8 @@ export function describeNormalizeError(error: NormalizeError): string {
 		case "only-dots":
 			return "consists only of dots";
 		case "path-separator":
-			return "contains a path separator";
+			// A backslash is followed by a space so Markdown does not treat it as an escape.
+			return "contains a path separator such as / (slash) or \\ (backslash)";
 	}
 }
 
