@@ -190,7 +190,7 @@ export default class SyncSafePlugin extends Plugin {
 		} else {
 			if (result.error.code === "invalidName") {
 				longNotice(
-					`Sync-safe: Did not rename file because the replacement rules would produce an unusable name (${describeNormalizeError(result.error.data.reason)}). Please check your replacement rules.`,
+					`Sync-safe: Did not rename file because the replacement rules would produce a name that ${describeNormalizeError(result.error.data.reason)}. Please check your replacement rules.`,
 				);
 			} else if (result.error.code === "alreadyExists") {
 				longNotice(

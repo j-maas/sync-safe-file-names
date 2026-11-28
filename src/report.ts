@@ -41,7 +41,7 @@ export async function getRenameReport(
 						: `\`${escapeCell(error.data.attempted)}\``;
 			return {
 				path: file.path,
-				row: `| ${fileCells(file)} | ${resultingName} | No, unusable name (${describeNormalizeError(error)}) |`,
+				row: `| ${fileCells(file)} | ${resultingName} | No, name ${describeNormalizeError(error)} |`,
 			};
 		}),
 	]

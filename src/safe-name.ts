@@ -27,9 +27,9 @@ export type NormalizeError =
 export function describeNormalizeError(error: NormalizeError): string {
 	switch (error.code) {
 		case "too-long":
-			return `longer than ${error.data.maxLength} characters`;
+			return `is longer than ${error.data.maxLength} characters`;
 		case "empty":
-			return "empty";
+			return "is empty";
 		case "only-dots":
 			return "consists only of dots";
 		case "path-separator":
