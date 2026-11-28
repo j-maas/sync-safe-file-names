@@ -1,5 +1,5 @@
 import { failure, Result, success } from "./result";
-import * as z from "zod";
+import * as z from "zod/mini";
 
 export class NonEmptyString {
 	private constructor(private raw: string) {}
@@ -31,7 +31,7 @@ export type Error = {
 };
 
 export const nonEmptyCodec = z.codec(
-	z.string().nonempty(),
+	z.string().check(z.minLength(1)),
 	z.custom<NonEmptyString>((value) => value instanceof NonEmptyString),
 	{
 		encode: (nonEmpty) => nonEmpty.unpack(),

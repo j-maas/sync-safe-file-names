@@ -1,4 +1,4 @@
-import * as z from "zod";
+import * as z from "zod/mini";
 import {
 	LiteralReplacement,
 	RegexReplacement,
@@ -19,29 +19,30 @@ export const SystemReplacementSetting = z.object({
 });
 export type SystemReplacementSetting = z.infer<typeof SystemReplacementSetting>;
 
-export const SyncSafeSettings = z.compile(
-	z.object({
-		version: z.literal(2),
-		renameAutomatically: z.boolean(),
-		addOriginalAlias: z.boolean(),
-		// Settings saved before this existed do not have it.
-		originalNameProperty: z.string().default("aliases"),
-		originalNameFormat: z.enum(["list", "text"]).default("list"),
-		systemReplacements: z.array(SystemReplacementSetting),
-		customReplacements: z.array(
-			z.object({
-				replacement: ReplacementSerialized,
-				name: z.string(),
-				active: z.boolean(),
-			}),
-		),
-		forceLowercase: z.boolean(),
-		trimWhitespace: z.boolean(),
-		// Settings saved before this existed do not have it.
-		maxNameLength: z.number().int().min(1).default(defaultMaxNameLength),
-		previousSettings: z.unknown().optional(),
-	}),
-);
+export const SyncSafeSettings = z.object({
+	version: z.literal(2),
+	renameAutomatically: z.boolean(),
+	addOriginalAlias: z.boolean(),
+	// Settings saved before this existed do not have it.
+	originalNameProperty: z._default(z.string(), "aliases"),
+	originalNameFormat: z._default(z.enum(["list", "text"]), "list"),
+	systemReplacements: z.array(SystemReplacementSetting),
+	customReplacements: z.array(
+		z.object({
+			replacement: ReplacementSerialized,
+			name: z.string(),
+			active: z.boolean(),
+		}),
+	),
+	forceLowercase: z.boolean(),
+	trimWhitespace: z.boolean(),
+	// Settings saved before this existed do not have it.
+	maxNameLength: z._default(
+		z.int().check(z.minimum(1)),
+		defaultMaxNameLength,
+	),
+	previousSettings: z.optional(z.unknown()),
+});
 export type SyncSafeSettings = z.infer<typeof SyncSafeSettings>;
 
 export const osReplacementId = "os";
@@ -124,7 +125,7 @@ export function migrateLoadedSettings(
 		return structuredClone(defaultSettings);
 	}
 
-	const currentSettingsResult = SyncSafeSettings.safeParse(loadedSettings);
+	const currentSettingsResult = z.safeParse(SyncSafeSettings, loadedSettings);
 	if (currentSettingsResult.success) {
 		return {
 			...currentSettingsResult.data,
@@ -134,7 +135,7 @@ export function migrateLoadedSettings(
 		};
 	}
 
-	const v1SettingsResult = SyncSafeSettingsV1.safeParse(loadedSettings);
+	const v1SettingsResult = z.safeParse(SyncSafeSettingsV1, loadedSettings);
 	if (v1SettingsResult.success) {
 		return migrateSettings(v1SettingsResult.data);
 	}
@@ -238,11 +239,14 @@ function toReplacement(serialized: ReplacementSerialized): Replacement {
 
 // Older releases did not store all of these fields: Version 1.0.x has no `forceLowercase`, and no release stores `trimWhitespace` (versions up to 1.1.2 always trimmed). Missing fields therefore fall back to what those versions did. Unknown fields are rejected, so other shapes are not mistaken for version 1.
 const SyncSafeSettingsV1 = z.strictObject({
-	renameAutomatically: z.boolean().default(true),
-	addOriginalAlias: z.boolean().default(true),
-	additionalCharacters: z.string().default(legacyDefaultAdditionalCharacters),
-	forceLowercase: z.boolean().default(false),
-	trimWhitespace: z.boolean().default(true),
+	renameAutomatically: z._default(z.boolean(), true),
+	addOriginalAlias: z._default(z.boolean(), true),
+	additionalCharacters: z._default(
+		z.string(),
+		legacyDefaultAdditionalCharacters,
+	),
+	forceLowercase: z._default(z.boolean(), false),
+	trimWhitespace: z._default(z.boolean(), true),
 });
 
 type SyncSafeSettingsV1 = z.infer<typeof SyncSafeSettingsV1>;

@@ -1,4 +1,4 @@
-import * as z from "zod";
+import * as z from "zod/mini";
 import { nonEmptyCodec, NonEmptyString } from "./utils/nonEmptyString";
 import { failure, Result, success } from "./utils/result";
 
@@ -44,12 +44,10 @@ export class LiteralReplacement implements Replacement {
 	}
 }
 
-export const LiteralReplacementSerialized = z.compile(
-	z.object({
-		characters: nonEmptyCodec,
-		replacement: z.string(),
-	}),
-);
+export const LiteralReplacementSerialized = z.object({
+	characters: nonEmptyCodec,
+	replacement: z.string(),
+});
 
 export type LiteralReplacementSerialized = z.infer<
 	typeof LiteralReplacementSerialized
@@ -111,12 +109,10 @@ export type CreationError =
 			code: "empty-regex";
 	  };
 
-export const RegexReplacementSerialized = z.compile(
-	z.object({
-		regex: z.string(),
-		replacement: z.string(),
-	}),
-);
+export const RegexReplacementSerialized = z.object({
+	regex: z.string(),
+	replacement: z.string(),
+});
 
 export type RegexReplacementSerialized = z.infer<
 	typeof RegexReplacementSerialized
@@ -131,14 +127,12 @@ export type LiteralReplacementKindSerialized = z.infer<
 	typeof LiteralReplacementKindSerialized
 >;
 
-export const ReplacementSerialized = z.compile(
-	z.discriminatedUnion("kind", [
-		LiteralReplacementKindSerialized,
-		z.object({
-			kind: z.literal("regex"),
-			replacement: RegexReplacementSerialized,
-		}),
-	]),
-);
+export const ReplacementSerialized = z.discriminatedUnion("kind", [
+	LiteralReplacementKindSerialized,
+	z.object({
+		kind: z.literal("regex"),
+		replacement: RegexReplacementSerialized,
+	}),
+]);
 
 export type ReplacementSerialized = z.infer<typeof ReplacementSerialized>;

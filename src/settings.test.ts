@@ -1,4 +1,5 @@
 import { describe, expect, test } from "@jest/globals";
+import * as z from "zod/mini";
 import {
 	buildReplacements,
 	dashesReplacementId,
@@ -96,7 +97,7 @@ describe("SyncSafeSettings", () => {
 
 		describe("recommended replacements", () => {
 			const stored = (systemReplacements: unknown) => ({
-				...SyncSafeSettings.encode(defaultSettings),
+				...z.encode(SyncSafeSettings, defaultSettings),
 				systemReplacements,
 			});
 
@@ -181,14 +182,14 @@ describe("SyncSafeSettings", () => {
 				maxNameLength: 100,
 			};
 			const migrated = migrateLoadedSettings(
-				SyncSafeSettings.encode(loadedSettings),
+				z.encode(SyncSafeSettings, loadedSettings),
 			);
 			expect(migrated).toStrictEqual(loadedSettings);
 		});
 
 		test("uses the default maximum name length when it was not saved", () => {
 			const { maxNameLength, ...savedWithoutLength } =
-				SyncSafeSettings.encode(defaultSettings);
+				z.encode(SyncSafeSettings, defaultSettings);
 			const migrated = migrateLoadedSettings(savedWithoutLength);
 			expect(migrated.maxNameLength).toBe(defaultSettings.maxNameLength);
 			expect(migrated.previousSettings).toBeUndefined();
@@ -199,7 +200,7 @@ describe("SyncSafeSettings", () => {
 				originalNameProperty,
 				originalNameFormat,
 				...savedWithoutProperty
-			} = SyncSafeSettings.encode(defaultSettings);
+			} = z.encode(SyncSafeSettings, defaultSettings);
 			const migrated = migrateLoadedSettings(savedWithoutProperty);
 			expect(migrated.originalNameProperty).toBe("aliases");
 			expect(migrated.originalNameFormat).toBe("list");

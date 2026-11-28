@@ -44,7 +44,7 @@ import {
 } from "./replacement";
 import { NonEmptyString } from "./utils/nonEmptyString";
 import { assertNever } from "./utils/assertNever";
-import * as z from "zod";
+import * as z from "zod/mini";
 
 const renameAllCommandName = "Rename all files to be sync-safe";
 const reportCommandName = "Insert report of all unsafe file names";
