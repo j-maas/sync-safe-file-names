@@ -17,65 +17,50 @@ export async function getRenameReport(
 	const { filesToRename, conflictingFiles, invalidFiles } =
 		await getFilesToRename(allFiles, replacements, safeNameSettings);
 
-	const totalUnsafeFiles = filesToRename.length + conflictingFiles.length;
-	const invalidNote = getInvalidNote(invalidFiles);
+	const totalUnsafeFiles =
+		filesToRename.length + conflictingFiles.length + invalidFiles.length;
 	if (totalUnsafeFiles === 0) {
-		return invalidFiles.length === 0
-			? "All files are already sync-safe."
-			: `No files can be renamed.${invalidNote}`;
-	}
-
-	conflictingFiles.sort((left, right) =>
-		left.file.path.localeCompare(right.file.path),
-	);
-	filesToRename.sort((left, right) =>
-		left.file.path.localeCompare(right.file.path),
-	);
-
-	const conflictCount = conflictingFiles.length;
-
-	let summary = `${totalUnsafeFiles} files should be renamed to be sync-safe:`;
-	if (conflictCount > 0) {
-		summary = `${totalUnsafeFiles} files should be renamed to be sync-safe, but ${conflictCount} of these cannot be renamed due to an existing file:`;
-	}
-
-	const tableHeading =
-		"| Current name | Problem | Safe name |\n|---|---|---|";
-	const conflictTableRows = conflictingFiles.map((entry) => {
-		return `| [[${entry.file.path}\\|${entry.file.name}]] | Cannot rename, already exists: [[${entry.conflictingPath.toRelativeString()}]] | ${entry.safeName} |`;
-	});
-	const renameTableRows = filesToRename.map((entry) => {
-		return `| [[${entry.file.path}\\|${entry.file.name}]] | Name is not sync-safe | ${entry.safeName} |`;
-	});
-
-	const tableRows = conflictTableRows.concat(renameTableRows);
-
-	return `${summary}\n\n${tableHeading}\n${tableRows.join("\n")}${invalidNote}`;
-}
-
-function getInvalidNote(invalidFiles: InvalidFileInfo[]): string {
-	if (invalidFiles.length === 0) {
-		return "";
+		return "All files are already sync-safe.";
 	}
 
 	const escapeCell = (text: string) => text.replace(/\|/g, "\\|");
-	const rows = [...invalidFiles]
-		.sort((left, right) => left.file.path.localeCompare(right.file.path))
-		.map(({ file, error }) => {
-			const newName =
+	const fileCells = (file: TFile) =>
+		`[[${file.path}]] | ${escapeCell(file.name)}`;
+
+	const problemRows = [
+		...conflictingFiles.map((entry) => ({
+			path: entry.file.path,
+			row: `| ${fileCells(entry.file)} | ${escapeCell(entry.safeName)} | No, already exists: [[${entry.conflictingPath.toRelativeString()}]] |`,
+		})),
+		...invalidFiles.map(({ file, error }) => {
+			const resultingName =
 				error.code === "too-long"
 					? "-"
 					: error.data.attempted === ""
 						? "(empty)"
 						: `\`${escapeCell(error.data.attempted)}\``;
-			return `| [[${file.path}\\|${escapeCell(file.name)}]] | ${escapeCell(capitalize(describeNormalizeError(error)))} | ${newName} |`;
-		});
+			return {
+				path: file.path,
+				row: `| ${fileCells(file)} | ${resultingName} | No, unusable name (${describeNormalizeError(error)}) |`,
+			};
+		}),
+	]
+		.sort((left, right) => left.path.localeCompare(right.path))
+		.map((entry) => entry.row);
 
-	return `\n\n${invalidFiles.length} files were skipped because your replacement rules would produce an unusable name for them:\n\n| Current name | Problem | Resulting name |\n|---|---|---|\n${rows.join("\n")}`;
-}
+	const renameRows = [...filesToRename]
+		.sort((left, right) => left.file.path.localeCompare(right.file.path))
+		.map(
+			(entry) =>
+				`| ${fileCells(entry.file)} | ${escapeCell(entry.safeName)} | Yes |`,
+		);
 
-function capitalize(text: string): string {
-	return text.charAt(0).toUpperCase() + text.slice(1);
+	const problemCount = conflictingFiles.length + invalidFiles.length;
+	const summary = `${totalUnsafeFiles} files should be renamed to be sync-safe: ${filesToRename.length} can be renamed, ${problemCount} have problems.`;
+	const tableHeading =
+		"| Current path | Current name | Safe name | Rename possible |\n|---|---|---|---|";
+
+	return `${summary}\n\n${tableHeading}\n${[...problemRows, ...renameRows].join("\n")}`;
 }
 
 export async function getFilesToRename(
