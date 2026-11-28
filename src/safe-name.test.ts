@@ -20,7 +20,6 @@ const recommendedReplacements = recommendedReplacementSettings.map((setting) =>
 );
 
 const defaultSettings: SafeNameSettings = {
-	truncateNames: false,
 	maxNameLength: defaultMaxNameLength,
 	forceLowercase: false,
 	trimWhitespace: true,
@@ -179,25 +178,25 @@ describe("normalize() safeguards", () => {
 		);
 	});
 
-	test("ignores the configured length when truncation is inactive", () => {
-		const settings = { ...defaultSettings, maxNameLength: 5 };
-		expect(normalize("abcdefgh", [], settings)).toStrictEqual(
-			success("abcdefgh"),
-		);
-		expect(normalize("a".repeat(256), [], settings)).toStrictEqual(
-			failure({
-				code: "too-long",
-				data: { maxLength: defaultMaxNameLength },
-			}),
-		);
-	});
-
-	describe("with truncation", () => {
+	describe("truncating to the maximum length", () => {
 		const settings = {
 			...defaultSettings,
-			truncateNames: true,
 			maxNameLength: 5,
 		};
+
+		test("uses the default limit of 255 characters", () => {
+			const long = "a".repeat(300);
+			expect(normalize(long, [], defaultSettings)).toStrictEqual(
+				success("a".repeat(255)),
+			);
+			expect(
+				getSafeFilename(
+					{ basename: long, extension: "md" },
+					[],
+					defaultSettings,
+				),
+			).toStrictEqual(success("a".repeat(252) + ".md"));
+		});
 
 		test("keeps names within the limit", () => {
 			expect(normalize("abcde", [], settings)).toStrictEqual(

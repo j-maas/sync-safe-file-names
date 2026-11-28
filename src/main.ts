@@ -373,7 +373,6 @@ export default class SyncSafePlugin extends Plugin {
 		return {
 			forceLowercase: this.settings.forceLowercase,
 			trimWhitespace: this.settings.trimWhitespace,
-			truncateNames: this.settings.truncateNames,
 			maxNameLength: this.settings.maxNameLength,
 		};
 	}
@@ -698,15 +697,13 @@ class SyncSafeSettingTab extends PluginSettingTab {
 						control: { type: "toggle", key: "trimWhitespace" },
 					},
 					{
-						name: "Limit name length",
-						desc: `If active, drops excess characters from names longer than this many characters. The file extension is kept. ${defaultMaxNameLength} is recommended for operating system compatibility. If inactive, names longer than ${defaultMaxNameLength} characters are skipped.`,
+						name: "Maximum name length",
+						desc: `Names longer than this many characters are truncated by dropping excess characters. The file extension is kept and counts towards the length. ${defaultMaxNameLength} is recommended for operating system compatibility.`,
 						render: (setting) => {
 							setting.addText((text) => {
 								text.inputEl.type = "number";
 								text.inputEl.min = "1";
 								text.inputEl.step = "1";
-								text.inputEl.disabled =
-									!this.plugin.settings.truncateNames;
 								text.setValue(
 									String(this.plugin.settings.maxNameLength),
 								).onChange(async (value) => {
@@ -725,18 +722,6 @@ class SyncSafeSettingTab extends PluginSettingTab {
 									this.plugin.settings.maxNameLength = parsed;
 									await this.plugin.saveSettings();
 								});
-								setting.addToggle((toggle) =>
-									toggle
-										.setValue(
-											this.plugin.settings.truncateNames,
-										)
-										.onChange(async (value) => {
-											this.plugin.settings.truncateNames =
-												value;
-											text.inputEl.disabled = !value;
-											await this.plugin.saveSettings();
-										}),
-								);
 							});
 						},
 					},

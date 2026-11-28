@@ -6,18 +6,16 @@ export const baseCharacters = "-a-zA-Z0-9._ ";
 export type SafeNameSettings = {
 	forceLowercase: boolean;
 	trimWhitespace: boolean;
-	/** If true, names longer than `maxNameLength` are truncated. Otherwise, names longer than `defaultMaxNameLength` are reported as errors. */
-	truncateNames: boolean;
-	/** Longest allowed name, including the file extension. Only used when `truncateNames` is true. */
+	/** Longest allowed name, including the file extension. Longer names are truncated. */
 	maxNameLength: number;
 };
 
 /**
  * Default for the longest allowed name. Most file systems limit names to 255
- * bytes. Names longer than this are rejected unless truncation is active. The
- * limit is also applied while a name is being normalized, which aborts early
- * for replacement rules that grow their input (e.g. `a` → `aa`, repeated)
- * instead of exhausting memory.
+ * bytes. Longer names are truncated. The limit also bounds how far a name may
+ * grow while it is being normalized, which aborts early for replacement rules
+ * that grow their input (e.g. `a` → `aa`, repeated) instead of exhausting
+ * memory.
  */
 export const defaultMaxNameLength = 255;
 
@@ -89,15 +87,13 @@ function normalizeWithin(
 	settings: SafeNameSettings,
 	reservedLength: number,
 ): Result<string, NormalizeError> {
-	const limit = settings.truncateNames
-		? settings.maxNameLength
-		: defaultMaxNameLength;
+	const limit = settings.maxNameLength;
 	const tooLong = () =>
 		failure<string, NormalizeError>({
 			code: "too-long",
 			data: { maxLength: limit },
 		});
-	// Bounds how far a name may grow between replacements. Names that are only too long in the end are truncated or reported below.
+	// Bounds how far a name may grow between replacements. Names that are only too long in the end are truncated below.
 	const growthLimit = Math.max(defaultMaxNameLength, settings.maxNameLength);
 
 	let result = rawFileName;
@@ -119,7 +115,7 @@ function normalizeWithin(
 
 	const availableLength = limit - reservedLength;
 	if (result.length > availableLength) {
-		if (!settings.truncateNames || availableLength < 1) {
+		if (availableLength < 1) {
 			return tooLong();
 		}
 		result = truncate(result, availableLength);

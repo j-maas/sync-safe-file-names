@@ -88,7 +88,6 @@ describe("SyncSafeSettings", () => {
 				addOriginalAlias: false,
 				forceLowercase: true,
 				trimWhitespace: false,
-				truncateNames: true,
 				maxNameLength: 100,
 			};
 			const migrated = migrateLoadedSettings(
@@ -133,7 +132,6 @@ describe("SyncSafeSettings", () => {
 				addOriginalAlias: false,
 				forceLowercase: false,
 				trimWhitespace: false,
-				truncateNames: false,
 				maxNameLength: 255,
 				systemReplacements: recommendedReplacementSettings.map((s) => ({
 					...s,
