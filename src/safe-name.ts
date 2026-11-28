@@ -154,6 +154,31 @@ function truncate(text: string, maxLength: number): string {
 	return truncated;
 }
 
+export type OriginalNameFormat = "list" | "text";
+
+/**
+ * Returns an error message if the property name cannot be used, otherwise undefined.
+ */
+export function validatePropertyName(name: string): string | undefined {
+	if (name.trim() === "") {
+		return "The property name must not be empty.";
+	}
+	return undefined;
+}
+
+export function getNewOriginalNameValue(
+	existingValue: unknown,
+	originalName: string,
+	format: OriginalNameFormat,
+): Result<string | string[], InsertAliasError> {
+	switch (format) {
+		case "list":
+			return getNewAliases(existingValue, originalName);
+		case "text":
+			return success(originalName);
+	}
+}
+
 export function getNewAliases(
 	existingAliases: unknown,
 	newAlias: string,

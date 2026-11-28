@@ -1,5 +1,6 @@
 import {
 	App,
+	ButtonComponent,
 	Editor,
 	EventRef,
 	Modal,
@@ -14,8 +15,10 @@ import {
 } from "obsidian";
 import { failure, Result, success } from "./utils/result";
 import {
-	getNewAliases,
+	getNewOriginalNameValue,
+	validatePropertyName,
 	InsertAliasError,
+	OriginalNameFormat,
 	SafeNameSettings,
 	getSafeFoldername,
 	getSafeFilename,
@@ -183,12 +186,16 @@ export default class SyncSafePlugin extends Plugin {
 					shortNotice(`Renamed file to be sync-safe.`);
 				} else {
 					longNotice(
-						`Renamed file to be sync-safe, but could not safely update aliases: Instead of a list it is a ${result.data.aliasError.data.type} containing '${result.data.aliasError.data.content}'.`,
+						`Renamed file to be sync-safe, but could not safely update the property "${this.settings.originalNameProperty.trim()}": Instead of a list it is a ${result.data.aliasError.data.type} containing '${result.data.aliasError.data.content}'.`,
 					);
 				}
 			}
 		} else {
-			if (result.error.code === "invalidName") {
+			if (result.error.code === "invalidProperty") {
+				longNotice(
+					`Sync-safe: Did not rename the file, because the setting for keeping the original name is invalid: ${result.error.message} Fix it in the plugin settings.`,
+				);
+			} else if (result.error.code === "invalidName") {
 				longNotice(
 					`Sync-safe: Did not rename file because the replacement rules would produce a name that ${describeNormalizeError(result.error.data.reason)}. Please check your replacement rules.`,
 				);
@@ -302,9 +309,24 @@ export default class SyncSafePlugin extends Plugin {
 		} else {
 			const newPath = Path.forRenamedFile(file, safeName);
 
+			const keepOriginalName =
+				file instanceof TFile && this.settings.addOriginalAlias;
+			if (keepOriginalName) {
+				// Abort before touching the file, so that the user can fix the setting.
+				const propertyError = validatePropertyName(
+					this.settings.originalNameProperty,
+				);
+				if (propertyError !== undefined) {
+					return failure({
+						code: "invalidProperty",
+						message: propertyError,
+					});
+				}
+			}
+
 			let aliasError: InsertAliasError | undefined;
-			if (file instanceof TFile && this.settings.addOriginalAlias) {
-				const result = await this.setAlias(file, file.basename);
+			if (file instanceof TFile && keepOriginalName) {
+				const result = await this.setOriginalName(file, file.basename);
 				if (!result.success) {
 					aliasError = result.error;
 				}
@@ -397,17 +419,23 @@ export default class SyncSafePlugin extends Plugin {
 		}
 	}
 
-	async setAlias(
+	async setOriginalName(
 		file: TFile,
-		newAlias: string,
+		originalName: string,
 	): Promise<Result<void, InsertAliasError>> {
+		const property = this.settings.originalNameProperty.trim();
+		const format = this.settings.originalNameFormat;
 		let error: InsertAliasError | undefined;
 		await this.app.fileManager.processFrontMatter(
 			file,
-			(frontmatter: { aliases?: unknown }) => {
-				const result = getNewAliases(frontmatter.aliases, newAlias);
+			(frontmatter: Record<string, unknown>) => {
+				const result = getNewOriginalNameValue(
+					frontmatter[property],
+					originalName,
+					format,
+				);
 				if (result.success) {
-					frontmatter.aliases = result.data;
+					frontmatter[property] = result.data;
 				} else {
 					error = result.error;
 				}
@@ -431,6 +459,7 @@ type RenameResult = {
 type MoveFileError = { code: "alreadyExists"; message?: string };
 
 type RenameError =
+	| { code: "invalidProperty"; message: string }
 	| {
 			code: "invalidName";
 			data: { reason: NormalizeError };
@@ -445,6 +474,22 @@ class SyncSafeSettingTab extends PluginSettingTab {
 	constructor(app: App, plugin: SyncSafePlugin) {
 		super(app, plugin);
 		this.plugin = plugin;
+	}
+
+	describeOriginalNameSetting(): string {
+		const { originalNameProperty, originalNameFormat } =
+			this.plugin.settings;
+		const property = originalNameProperty.trim();
+		const prefix = "If active, when a file name is rewritten,";
+
+		if (originalNameFormat === "text") {
+			return `${prefix} sets "${property}" to the original name, replacing its current value.`;
+		} else if (property === "aliases") {
+			// Only Obsidian's own aliases property makes the name usable for links.
+			return `${prefix} adds the original name to the list in "aliases", so that it can still be used to link to the file.`;
+		} else {
+			return `${prefix} adds the original name to the list in "${property}".`;
+		}
 	}
 
 	getSettingDefinitions(): SettingDefinitionItem<keyof SyncSafeSettings>[] {
@@ -518,9 +563,46 @@ class SyncSafeSettingTab extends PluginSettingTab {
 						},
 					},
 					{
-						name: "Keep original name as alias",
-						desc: "When a file name is rewritten, the original file name (without file extension) is added as an alias so that it can still be used to link to the file. If the file name is already safe, no alias will be added.",
-						control: { type: "toggle", key: "addOriginalAlias" },
+						name: "Keep original name",
+						desc: this.describeOriginalNameSetting(),
+						render: (setting) => {
+							let configureButton: ButtonComponent;
+							setting
+								.addButton((button) => {
+									configureButton = button;
+									button
+										.setButtonText("Configure")
+										.onClick(() => {
+											new ConfigureOriginalNameModal(
+												this.app,
+												this.plugin,
+												() => {
+													setting.setDesc(
+														this.describeOriginalNameSetting(),
+													);
+												},
+											).open();
+										});
+									button.buttonEl.toggle(
+										this.plugin.settings.addOriginalAlias,
+									);
+								})
+								.addToggle((toggle) =>
+									toggle
+										.setValue(
+											this.plugin.settings
+												.addOriginalAlias,
+										)
+										.onChange(async (value) => {
+											this.plugin.settings.addOriginalAlias =
+												value;
+											await this.plugin.saveSettings();
+											configureButton.buttonEl.toggle(
+												value,
+											);
+										}),
+								);
+						},
 					},
 				],
 			},
@@ -1034,6 +1116,89 @@ class EditReplacementModal extends Modal {
 		};
 
 		render();
+	}
+}
+
+class ConfigureOriginalNameModal extends Modal {
+	constructor(
+		app: App,
+		private readonly plugin: SyncSafePlugin,
+		private readonly onSaved: () => void,
+	) {
+		super(app);
+	}
+
+	onOpen() {
+		this.setTitle("Where to keep the original name");
+
+		let property = this.plugin.settings.originalNameProperty;
+		let format = this.plugin.settings.originalNameFormat;
+		let saveButton: ButtonComponent | undefined;
+
+		const propertySetting = new Setting(this.contentEl)
+			.setName("Property name")
+			.addText((text) => {
+				text.setValue(property).onChange((value) => {
+					property = value;
+					refresh();
+				});
+			});
+
+		const formatSetting = new Setting(this.contentEl)
+			.setName("Save as")
+			.addDropdown((dropdown) => {
+				dropdown
+					.addOption("list", "List")
+					.addOption("text", "Text")
+					.setValue(format)
+					.onChange((value) => {
+						format = value as OriginalNameFormat;
+						refresh();
+					});
+			});
+
+		const refresh = () => {
+			const error = validatePropertyName(property);
+			propertySetting.setDesc(
+				error ?? "The frontmatter property to write to.",
+			);
+			propertySetting.descEl.toggleClass(
+				"mod-warning",
+				error !== undefined,
+			);
+			saveButton?.setDisabled(error !== undefined);
+
+			const name = property.trim() || "the property";
+			formatSetting.setDesc(
+				format === "list"
+					? `Adds the original name to the existing entries in ${name}.`
+					: `Sets ${name} to the original name, replacing its current value.`,
+			);
+		};
+
+		new Setting(this.contentEl)
+			.addButton((button) =>
+				button.setButtonText("Cancel").onClick(() => this.close()),
+			)
+			.addButton((button) => {
+				saveButton = button;
+				button
+					.setButtonText("Save")
+					.setCta()
+					.onClick(async () => {
+						if (validatePropertyName(property) !== undefined) {
+							return;
+						}
+						this.plugin.settings.originalNameProperty =
+							property.trim();
+						this.plugin.settings.originalNameFormat = format;
+						await this.plugin.saveSettings();
+						this.onSaved();
+						this.close();
+					});
+			});
+
+		refresh();
 	}
 }
 

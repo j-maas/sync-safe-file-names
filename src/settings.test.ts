@@ -86,6 +86,8 @@ describe("SyncSafeSettings", () => {
 				customReplacements: [],
 				renameAutomatically: false,
 				addOriginalAlias: false,
+				originalNameProperty: "title",
+				originalNameFormat: "text",
 				forceLowercase: true,
 				trimWhitespace: false,
 				maxNameLength: 100,
@@ -101,6 +103,18 @@ describe("SyncSafeSettings", () => {
 				SyncSafeSettings.encode(defaultSettings);
 			const migrated = migrateLoadedSettings(savedWithoutLength);
 			expect(migrated.maxNameLength).toBe(defaultSettings.maxNameLength);
+			expect(migrated.previousSettings).toBeUndefined();
+		});
+
+		test("uses the default original name property and format when they were not saved", () => {
+			const {
+				originalNameProperty,
+				originalNameFormat,
+				...savedWithoutProperty
+			} = SyncSafeSettings.encode(defaultSettings);
+			const migrated = migrateLoadedSettings(savedWithoutProperty);
+			expect(migrated.originalNameProperty).toBe("aliases");
+			expect(migrated.originalNameFormat).toBe("list");
 			expect(migrated.previousSettings).toBeUndefined();
 		});
 
@@ -130,6 +144,8 @@ describe("SyncSafeSettings", () => {
 				version: 2,
 				renameAutomatically: true,
 				addOriginalAlias: false,
+				originalNameProperty: "aliases",
+				originalNameFormat: "list",
 				forceLowercase: false,
 				trimWhitespace: false,
 				maxNameLength: 255,

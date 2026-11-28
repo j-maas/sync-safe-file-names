@@ -22,6 +22,9 @@ export const SyncSafeSettings = z.compile(
 		version: z.literal(2),
 		renameAutomatically: z.boolean(),
 		addOriginalAlias: z.boolean(),
+		// Settings saved before this existed do not have it.
+		originalNameProperty: z.string().default("aliases"),
+		originalNameFormat: z.enum(["list", "text"]).default("list"),
 		systemReplacements: z.array(SystemReplacementSetting),
 		customReplacements: z.array(
 			z.object({
@@ -87,6 +90,8 @@ export const defaultSettings: SyncSafeSettings = {
 	systemReplacements: recommendedReplacementSettings,
 	customReplacements: [],
 	addOriginalAlias: true,
+	originalNameProperty: "aliases",
+	originalNameFormat: "list",
 	forceLowercase: false,
 	trimWhitespace: true,
 	maxNameLength: defaultMaxNameLength,
@@ -141,6 +146,8 @@ function migrateSettings(settings: SyncSafeSettingsV1): SyncSafeSettings {
 		version: 2,
 		systemReplacements: recommendedReplacementSettings,
 		customReplacements: [],
+		originalNameProperty: defaultSettings.originalNameProperty,
+		originalNameFormat: defaultSettings.originalNameFormat,
 		maxNameLength: defaultMaxNameLength,
 	};
 

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "@jest/globals";
 import {
 	getNewAliases,
+	getNewOriginalNameValue,
+	validatePropertyName,
 	getSafeFilename,
 	defaultMaxNameLength,
 	normalize,
@@ -380,5 +382,43 @@ describe("insertAliasInFrontmatter", () => {
 				},
 			}),
 		);
+	});
+});
+
+describe("getNewOriginalNameValue", () => {
+	test("list format adds to existing entries", () => {
+		const result = getNewOriginalNameValue(["a"], "b", "list");
+		expect(result).toStrictEqual(success(["a", "b"]));
+	});
+
+	test("list format aborts when the value is not a list", () => {
+		const result = getNewOriginalNameValue("text", "b", "list");
+		expect(result.success).toBe(false);
+	});
+
+	test("text format sets the value when missing", () => {
+		const result = getNewOriginalNameValue(undefined, "b", "text");
+		expect(result).toStrictEqual(success("b"));
+	});
+
+	test("text format overwrites an existing text", () => {
+		const result = getNewOriginalNameValue("old title", "b", "text");
+		expect(result).toStrictEqual(success("b"));
+	});
+
+	test("text format overwrites an existing list", () => {
+		const result = getNewOriginalNameValue(["a"], "b", "text");
+		expect(result).toStrictEqual(success("b"));
+	});
+});
+
+describe("validatePropertyName", () => {
+	test("accepts a normal name", () => {
+		expect(validatePropertyName("title")).toBeUndefined();
+	});
+
+	test("rejects empty and whitespace-only names", () => {
+		expect(validatePropertyName("")).toBeDefined();
+		expect(validatePropertyName("   ")).toBeDefined();
 	});
 });
