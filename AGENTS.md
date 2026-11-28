@@ -13,6 +13,19 @@ Obsidian plugin that renames files to sync-safe names. TypeScript, bundled with 
 
 Run `npx tsc -noEmit -skipLibCheck` and `npm test` before handing work over.
 
+## Publishing
+
+To publish a release, follow [PUBLISHING.md](PUBLISHING.md). Pushing commits and tags is outward-facing, so confirm with the user before each push.
+
+When preparing a release, also recommend release notes for the draft GitHub release (the last step of PUBLISHING.md):
+
+- Base them on `git log <previous-tag>..HEAD` and the diff, not on commit subjects alone.
+- Write for plugin users, not developers: lead with visible behavior changes and fixes. Group internal changes (build, CI, dependencies) into a single short line, or omit them if they have no user-facing effect.
+- Structure them into the sections `New` (added or changed behavior) and `Fixed` (bugs and problems resolved), as `##` headings with a bullet list each. Omit a section that would be empty.
+- Keep them short: one line per change.
+- Say plainly when a release has no user-facing changes.
+- Present the draft to the user for approval; do not publish the release yourself.
+
 ## Work trees
 
 Agents work in git worktrees under `.claude/worktrees/<name>/`, which live inside the main checkout.
