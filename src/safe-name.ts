@@ -10,15 +10,6 @@ export type SafeNameSettings = {
 	maxNameLength: number;
 };
 
-/**
- * Default for the longest allowed name. Most file systems limit names to 255
- * bytes. Longer names are truncated. The limit also bounds how far a name may
- * grow while it is being normalized, which aborts early for replacement rules
- * that grow their input (e.g. `a` → `aa`, repeated) instead of exhausting
- * memory.
- */
-export const defaultMaxNameLength = 255;
-
 export type NormalizeError =
 	| { code: "too-long"; data: { maxLength: number } }
 	| { code: "empty"; data: { attempted: string } }
@@ -88,13 +79,10 @@ function normalizeWithin(
 	reservedLength: number,
 ): Result<string, NormalizeError> {
 	const limit = settings.maxNameLength;
-	const tooLong = () =>
-		failure<string, NormalizeError>({
-			code: "too-long",
-			data: { maxLength: limit },
-		});
-	// Bounds how far a name may grow between replacements. Names that are only too long in the end are truncated below.
-	const growthLimit = Math.max(defaultMaxNameLength, settings.maxNameLength);
+	const availableLength = limit - reservedLength;
+	if (availableLength < 1) {
+		return failure({ code: "too-long", data: { maxLength: limit } });
+	}
 
 	let result = rawFileName;
 
@@ -104,8 +92,9 @@ function normalizeWithin(
 
 	for (const replacement of replacements) {
 		result = replacement.replace(result);
-		if (result.length > growthLimit) {
-			return tooLong();
+		// Truncating after every replacement keeps names that a rule makes longer within the limit. That also stops rules that grow their input (e.g. `a` → `aa`, repeated) from exhausting memory.
+		if (result.length > availableLength) {
+			result = truncate(result, availableLength);
 		}
 	}
 
@@ -113,11 +102,8 @@ function normalizeWithin(
 		result = result.trim();
 	}
 
-	const availableLength = limit - reservedLength;
 	if (result.length > availableLength) {
-		if (availableLength < 1) {
-			return tooLong();
-		}
+		// The input was too long and no replacement shortened it.
 		result = truncate(result, availableLength);
 		if (settings.trimWhitespace) {
 			result = result.trim();

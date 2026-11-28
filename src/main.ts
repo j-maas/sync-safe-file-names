@@ -24,12 +24,12 @@ import {
 	getSafeFilename,
 	describeNormalizeError,
 	NormalizeError,
-	defaultMaxNameLength,
 } from "./safe-name";
 import { FileRenameInfo, getFilesToRename, getRenameReport } from "./report";
 import { Path } from "./utils/path";
 import {
 	buildReplacements,
+	defaultMaxNameLength,
 	migrateLoadedSettings,
 	SyncSafeSettings,
 } from "./settings";

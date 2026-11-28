@@ -6,8 +6,13 @@ import {
 	Replacement,
 	ReplacementSerialized,
 } from "./replacement";
-import { defaultMaxNameLength } from "./safe-name";
 import { NonEmptyString } from "./utils/nonEmptyString";
+
+/**
+ * Default for the longest allowed name. Most file systems limit names to 255
+ * bytes. Longer names are truncated.
+ */
+export const defaultMaxNameLength = 255;
 
 export const SystemReplacementSetting = z.object({
 	id: z.string(),

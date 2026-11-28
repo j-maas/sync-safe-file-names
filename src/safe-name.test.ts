@@ -4,12 +4,14 @@ import {
 	getNewOriginalNameValue,
 	validatePropertyName,
 	getSafeFilename,
-	defaultMaxNameLength,
 	normalize,
 	SafeNameSettings,
 } from "./safe-name";
 import { failure, success } from "./utils/result";
-import { recommendedReplacementSettings } from "./settings";
+import {
+	defaultMaxNameLength,
+	recommendedReplacementSettings,
+} from "./settings";
 import {
 	LiteralReplacement,
 	RegexReplacement,
@@ -170,13 +172,10 @@ describe("normalize() safeguards", () => {
 		return result.data;
 	};
 
-	test("aborts a cascading replacement bomb", () => {
+	test("truncates the result of a cascading replacement bomb", () => {
 		const doubling = Array.from({ length: 40 }, () => regex("a", "aa"));
 		expect(normalize("a", doubling, defaultSettings)).toStrictEqual(
-			failure({
-				code: "too-long",
-				data: { maxLength: defaultMaxNameLength },
-			}),
+			success("a".repeat(defaultMaxNameLength)),
 		);
 	});
 
@@ -271,10 +270,16 @@ describe("normalize() safeguards", () => {
 			);
 		});
 
-		test("still aborts a cascading replacement bomb", () => {
+		test("truncates a name that a replacement made longer", () => {
+			expect(
+				normalize("abcde", [regex("a", "xy")], settings),
+			).toStrictEqual(success("xybcd"));
+		});
+
+		test("truncates a cascading replacement bomb", () => {
 			const doubling = Array.from({ length: 40 }, () => regex("a", "aa"));
 			expect(normalize("a", doubling, settings)).toStrictEqual(
-				failure({ code: "too-long", data: { maxLength: 5 } }),
+				success("aaaaa"),
 			);
 		});
 	});
