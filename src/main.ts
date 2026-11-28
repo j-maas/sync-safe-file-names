@@ -830,7 +830,7 @@ type ReplacementMode = "literal" | "regex";
 const modeCopy: Record<
 	ReplacementMode,
 	{
-		modeDesc: string;
+		modeDesc: () => string | DocumentFragment;
 		inputName: string;
 		inputDesc: string;
 		inputPlaceholder: string;
@@ -840,7 +840,8 @@ const modeCopy: Record<
 	}
 > = {
 	literal: {
-		modeDesc: "Replace a list of characters. Recommended for simplicity.",
+		modeDesc: () =>
+			"Replace a list of characters. Recommended for simplicity.",
 		inputName: "Characters",
 		inputDesc: "The characters to replace.",
 		inputPlaceholder: "",
@@ -851,8 +852,17 @@ const modeCopy: Record<
 			"Characters cannot be empty, you need to add at least one character.",
 	},
 	regex: {
-		modeDesc:
-			"Only recommended if you know what regex are and need the extra capabilities they offer.",
+		modeDesc: () => {
+			const fragment = createFragment();
+			fragment.createEl("a", {
+				text: "Regular expressions",
+				href: "https://en.wikipedia.org/wiki/Regular_expression",
+			});
+			fragment.appendText(
+				" are only recommended if you know what they are and need the extra capabilities they offer.",
+			);
+			return fragment;
+		},
 		inputName: "Regular expression",
 		inputDesc:
 			"Applied to the whole name, replacing every match. Written without slashes or flags.",
@@ -910,7 +920,7 @@ class EditReplacementModal extends Modal {
 
 			new Setting(this.contentEl)
 				.setName("Match by")
-				.setDesc(copy.modeDesc)
+				.setDesc(copy.modeDesc())
 				.addDropdown((dropdown) => {
 					dropdown
 						.addOption("literal", "Characters")
