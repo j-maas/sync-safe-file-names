@@ -104,8 +104,11 @@ export function migrateLoadedSettings(
 	const currentSettingsResult = SyncSafeSettings.safeParse(loadedSettings);
 	if (currentSettingsResult.success) {
 		return currentSettingsResult.data;
-	} else if (SyncSafeSettingsV1.validate(loadedSettings)) {
-		return migrateSettings(loadedSettings);
+	}
+
+	const v1SettingsResult = SyncSafeSettingsV1.safeParse(loadedSettings);
+	if (v1SettingsResult.success) {
+		return migrateSettings(v1SettingsResult.data);
 	}
 
 	// Could not parse the settings under a known schema.
@@ -191,14 +194,13 @@ function toReplacement(serialized: ReplacementSerialized): Replacement {
 	return result.data;
 }
 
-const SyncSafeSettingsV1 = z.compile(
-	z.object({
-		renameAutomatically: z.boolean(),
-		addOriginalAlias: z.boolean(),
-		additionalCharacters: z.string(),
-		forceLowercase: z.boolean(),
-		trimWhitespace: z.boolean(),
-	}),
-);
+// Older releases did not store all of these fields: Version 1.0.x has no `forceLowercase`, and no release stores `trimWhitespace` (versions up to 1.1.2 always trimmed). Missing fields therefore fall back to what those versions did. Unknown fields are rejected, so other shapes are not mistaken for version 1.
+const SyncSafeSettingsV1 = z.strictObject({
+	renameAutomatically: z.boolean().default(true),
+	addOriginalAlias: z.boolean().default(true),
+	additionalCharacters: z.string().default(legacyDefaultAdditionalCharacters),
+	forceLowercase: z.boolean().default(false),
+	trimWhitespace: z.boolean().default(true),
+});
 
 type SyncSafeSettingsV1 = z.infer<typeof SyncSafeSettingsV1>;

@@ -156,6 +156,93 @@ describe("SyncSafeSettings", () => {
 			]);
 		});
 
+		describe("with fields that older releases did not store", () => {
+			// What version 1.1.2 stores. There is no `trimWhitespace` yet, because it always trimmed.
+			const stored112 = {
+				renameAutomatically: false,
+				addOriginalAlias: false,
+				additionalCharacters: "&+",
+				forceLowercase: true,
+			};
+			// What version 1.0.x stores. There is no `forceLowercase` yet.
+			const stored10x = {
+				renameAutomatically: true,
+				addOriginalAlias: true,
+				additionalCharacters: "&+",
+			};
+
+			test("migrates version 1.1.2 settings and keeps trimming on", () => {
+				const migrated = migrateLoadedSettings(stored112);
+				expect(migrated).toMatchObject({
+					version: 2,
+					renameAutomatically: false,
+					addOriginalAlias: false,
+					forceLowercase: true,
+					trimWhitespace: true,
+				});
+				expect(migrated.customReplacements).toHaveLength(1);
+				expect(migrated).not.toHaveProperty("previousSettings");
+			});
+
+			test("migrates version 1.0.x settings and keeps lowercasing off", () => {
+				const migrated = migrateLoadedSettings(stored10x);
+				expect(migrated).toMatchObject({
+					version: 2,
+					forceLowercase: false,
+					trimWhitespace: true,
+				});
+				expect(migrated.customReplacements).toHaveLength(1);
+			});
+
+			test("gives the new defaults for version 1.1.2 settings with the default characters", () => {
+				const migrated = migrateLoadedSettings({
+					...stored112,
+					additionalCharacters: legacyDefaultAdditionalCharacters,
+				});
+				expect(migrated).toStrictEqual({
+					...defaultSettings,
+					renameAutomatically: false,
+					addOriginalAlias: false,
+					forceLowercase: true,
+				});
+			});
+
+			test("treats missing additional characters as the default", () => {
+				const migrated = migrateLoadedSettings({
+					renameAutomatically: true,
+				});
+				expect(migrated).toStrictEqual(defaultSettings);
+			});
+
+			test("still behaves like version 1.1.2, which always trimmed", () => {
+				const migrated = migrateLoadedSettings(stored112);
+				const replacements = buildReplacements(migrated);
+				const old = legacySettings({
+					...stored112,
+					trimWhitespace: true,
+				});
+				for (const name of ["  Ärger & Co  ", "tab\there", "Ok"]) {
+					expect(normalize(name, replacements, migrated)).toBe(
+						legacyGetSafeName(name, old),
+					);
+				}
+			});
+
+			test("does not mistake unknown or mistyped data for version 1", () => {
+				for (const loaded of [
+					{ ...stored112, somethingElse: true },
+					{ ...stored112, forceLowercase: "yes" },
+					["a"],
+					"text",
+				]) {
+					expect(migrateLoadedSettings(loaded)).toStrictEqual({
+						...defaultSettings,
+						previousSettings: loaded,
+					});
+				}
+			});
+		});
+
 		test("falls back to defaults and keeps old settings if the old characters cannot form a regex", () => {
 			// A trailing backslash escapes the closing bracket. Version 1 threw on every rename with this.
 			const old = legacySettings({ additionalCharacters: "a\\" });
