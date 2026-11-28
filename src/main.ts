@@ -697,8 +697,8 @@ class SyncSafeSettingTab extends PluginSettingTab {
 						control: { type: "toggle", key: "trimWhitespace" },
 					},
 					{
-						name: "Limit name length",
-						desc: `Drops excess characters from names longer than the limit. The limit includes the file extension. ${defaultMaxNameLength} is recommended for operating system compatibility.`,
+						name: "Maximum name length",
+						desc: `File names, including file extensions, are kept within this limit. If a name is longer, characters at the end of the name (before the file extension) are dropped. ${defaultMaxNameLength} is recommended for operating system compatibility.`,
 						render: (setting) => {
 							setting.addText((text) => {
 								text.inputEl.type = "number";
