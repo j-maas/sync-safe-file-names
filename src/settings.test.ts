@@ -78,6 +78,22 @@ describe("SyncSafeSettings", () => {
 			expect(migrated).toStrictEqual(defaultSettings);
 		});
 
+		test("returns a copy of the default settings that can be changed safely", () => {
+			const migrated = migrateLoadedSettings(undefined);
+			migrated.systemReplacements[0].active = false;
+			migrated.customReplacements.push({
+				name: "x",
+				active: true,
+				replacement: {
+					kind: "regex",
+					replacement: { regex: "x", replacement: "y" },
+				},
+			});
+
+			expect(defaultSettings.systemReplacements[0].active).toBe(true);
+			expect(defaultSettings.customReplacements).toHaveLength(0);
+		});
+
 		describe("recommended replacements", () => {
 			const stored = (systemReplacements: unknown) => ({
 				...SyncSafeSettings.encode(defaultSettings),

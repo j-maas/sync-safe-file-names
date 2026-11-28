@@ -121,7 +121,7 @@ export function migrateLoadedSettings(
 	loadedSettings: unknown,
 ): SyncSafeSettings {
 	if (loadedSettings === undefined || loadedSettings === null) {
-		return defaultSettings;
+		return structuredClone(defaultSettings);
 	}
 
 	const currentSettingsResult = SyncSafeSettings.safeParse(loadedSettings);
@@ -141,7 +141,7 @@ export function migrateLoadedSettings(
 
 	// Could not parse the settings under a known schema.
 	return {
-		...defaultSettings,
+		...structuredClone(defaultSettings),
 		previousSettings: loadedSettings,
 	};
 }
