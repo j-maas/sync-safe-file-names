@@ -730,36 +730,30 @@ function getLiteralDescription(
 	repl: LiteralReplacementSerialized,
 ): DocumentFragment {
 	const chars = getCharsFragment(repl.characters.unpack());
-	return getDesc("replaces any ", "removes any ", chars, repl.replacement);
+	return getDesc("any", chars, repl.replacement);
 }
 
 function getRegexDescription(
 	repl: RegexReplacementSerialized,
 ): DocumentFragment {
 	const regex = getInputFragment(repl.regex);
-	return getDesc(
-		"replaces every match of the regex ",
-		"removes every match of the regex ",
-		regex,
-		repl.replacement,
-	);
+	return getDesc("any match of", regex, repl.replacement);
 }
 
 function getDesc(
-	replacesPrefix: string,
-	removesPrefix: string,
+	matchPhrase: string,
 	input: DocumentFragment,
 	replacement: string,
 ): DocumentFragment {
 	if (replacement.length === 0) {
 		return getDescWithInput({
-			beforeChars: `If active, ${removesPrefix}`,
+			beforeChars: `If active, removes ${matchPhrase} `,
 			input,
 			afterChars: ".",
 		});
 	} else {
 		return getDescWithInputAndRepl({
-			beforeChars: `If active, ${replacesPrefix}`,
+			beforeChars: `If active, replaces ${matchPhrase} `,
 			input,
 			betweenCharsAndReplacement: " with ",
 			replacement: replacement,
@@ -836,6 +830,7 @@ type ReplacementMode = "literal" | "regex";
 const modeCopy: Record<
 	ReplacementMode,
 	{
+		modeDesc: string;
 		inputName: string;
 		inputDesc: string;
 		inputPlaceholder: string;
@@ -845,6 +840,7 @@ const modeCopy: Record<
 	}
 > = {
 	literal: {
+		modeDesc: "Replaces each of the characters you list. Simple and safe.",
 		inputName: "Characters",
 		inputDesc: "The characters to replace.",
 		inputPlaceholder: "",
@@ -855,6 +851,8 @@ const modeCopy: Record<
 			"Characters cannot be empty, you need to add at least one character.",
 	},
 	regex: {
+		modeDesc:
+			"Replaces whatever a regular expression matches. Only recommended if you know what regex are.",
 		inputName: "Regular expression",
 		inputDesc:
 			"Applied to the whole name, replacing every match. Written without slashes or flags.",
@@ -917,11 +915,7 @@ class EditReplacementModal extends Modal {
 
 			new Setting(this.contentEl)
 				.setName("Match by")
-				.setDesc(
-					mode === "literal"
-						? "Replaces each of the characters you list. Simple and safe."
-						: "Replaces whatever a regular expression matches. Only recommended if you know what regex are.",
-				)
+				.setDesc(copy.modeDesc)
 				.addDropdown((dropdown) => {
 					dropdown
 						.addOption("literal", "Characters")
