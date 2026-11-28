@@ -710,10 +710,11 @@ class SyncSafeSettingTab extends PluginSettingTab {
 													.customReplacements[index]
 													.active,
 											)
-											.onChange((value) => {
+											.onChange(async (value) => {
 												this.plugin.settings.customReplacements[
 													index
 												].active = value;
+												await this.plugin.saveSettings();
 											}),
 									)
 									.addButton((button) =>
