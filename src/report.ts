@@ -65,7 +65,9 @@ function getInvalidNote(invalidFiles: InvalidFileInfo[]): string {
 			const newName =
 				error.code === "too-long"
 					? "-"
-					: `\`${escapeCell(error.data.attempted)}\``;
+					: error.data.attempted === ""
+						? "(empty)"
+						: `\`${escapeCell(error.data.attempted)}\``;
 			return `| [[${file.path}\\|${escapeCell(file.name)}]] | ${escapeCell(capitalize(describeNormalizeError(error)))} | ${newName} |`;
 		});
 

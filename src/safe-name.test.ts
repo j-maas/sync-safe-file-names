@@ -180,10 +180,10 @@ describe("normalize() safeguards", () => {
 		).toStrictEqual(failure({ code: "empty", data: { attempted: "" } }));
 	});
 
-	test("rejects names made only of dots", () => {
+	test("rejects names made only of dots as a separate error", () => {
 		expect(
 			normalize("a.b", [regex("[ab]", "")], defaultSettings),
-		).toStrictEqual(failure({ code: "empty", data: { attempted: "." } }));
+		).toStrictEqual(failure({ code: "only-dots", data: { attempted: "." } }));
 	});
 
 	test("rejects a basename that collapses to empty with an extension", () => {

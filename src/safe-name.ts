@@ -18,6 +18,7 @@ export const maxNameLength = 255;
 export type NormalizeError =
 	| { code: "too-long"; data: { maxLength: number } }
 	| { code: "empty"; data: { attempted: string } }
+	| { code: "only-dots"; data: { attempted: string } }
 	| { code: "path-separator"; data: { attempted: string } };
 
 export function describeNormalizeError(error: NormalizeError): string {
@@ -26,6 +27,8 @@ export function describeNormalizeError(error: NormalizeError): string {
 			return `longer than ${error.data.maxLength} characters`;
 		case "empty":
 			return "empty";
+		case "only-dots":
+			return "consists only of dots";
 		case "path-separator":
 			return "contains a path separator";
 	}
@@ -87,9 +90,13 @@ export function normalize(
 		result = result.trim();
 	}
 
-	// An empty name or one made only of dots (".", "..") is not a usable name.
-	if (result.trim() === "" || /^\.+$/.test(result)) {
+	if (result.trim() === "") {
 		return failure({ code: "empty", data: { attempted: result } });
+	}
+
+	// "." and ".." refer to folders, and a name of only dots looks empty.
+	if (/^\.+$/.test(result)) {
+		return failure({ code: "only-dots", data: { attempted: result } });
 	}
 
 	// A separator would move the file to another folder or escape the vault.
