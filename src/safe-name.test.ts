@@ -20,6 +20,7 @@ const recommendedReplacements = recommendedReplacementSettings.map((setting) =>
 );
 
 const defaultSettings: SafeNameSettings = {
+	truncateNames: false,
 	maxNameLength: defaultMaxNameLength,
 	forceLowercase: false,
 	trimWhitespace: true,
@@ -178,24 +179,103 @@ describe("normalize() safeguards", () => {
 		);
 	});
 
-	test("uses the configured maximum length", () => {
+	test("ignores the configured length when truncation is inactive", () => {
 		const settings = { ...defaultSettings, maxNameLength: 5 };
-		expect(normalize("abcde", [], settings)).toStrictEqual(
-			success("abcde"),
+		expect(normalize("abcdefgh", [], settings)).toStrictEqual(
+			success("abcdefgh"),
 		);
-		expect(normalize("abcdef", [], settings)).toStrictEqual(
-			failure({ code: "too-long", data: { maxLength: 5 } }),
+		expect(normalize("a".repeat(256), [], settings)).toStrictEqual(
+			failure({
+				code: "too-long",
+				data: { maxLength: defaultMaxNameLength },
+			}),
 		);
 	});
 
-	test("counts the file extension towards the maximum length", () => {
-		const settings = { ...defaultSettings, maxNameLength: 5 };
-		expect(
-			getSafeFilename({ basename: "ab", extension: "md" }, [], settings),
-		).toStrictEqual(success("ab.md"));
-		expect(
-			getSafeFilename({ basename: "abc", extension: "md" }, [], settings),
-		).toStrictEqual(failure({ code: "too-long", data: { maxLength: 5 } }));
+	describe("with truncation", () => {
+		const settings = {
+			...defaultSettings,
+			truncateNames: true,
+			maxNameLength: 5,
+		};
+
+		test("keeps names within the limit", () => {
+			expect(normalize("abcde", [], settings)).toStrictEqual(
+				success("abcde"),
+			);
+		});
+
+		test("truncates longer names", () => {
+			expect(normalize("abcdefgh", [], settings)).toStrictEqual(
+				success("abcde"),
+			);
+		});
+
+		test("keeps the file extension and counts it towards the limit", () => {
+			expect(
+				getSafeFilename(
+					{ basename: "abcdefgh", extension: "md" },
+					[],
+					settings,
+				),
+			).toStrictEqual(success("ab.md"));
+			expect(
+				getSafeFilename(
+					{ basename: "ab", extension: "md" },
+					[],
+					settings,
+				),
+			).toStrictEqual(success("ab.md"));
+		});
+
+		test("truncates after replacements", () => {
+			expect(
+				normalize("abcdefgh", [regex("a", "xyz")], settings),
+			).toStrictEqual(success("xyzbc"));
+		});
+
+		test("trims whitespace left at the end by truncating", () => {
+			expect(normalize("abc  defgh", [], settings)).toStrictEqual(
+				success("abc"),
+			);
+		});
+
+		test("does not split a surrogate pair", () => {
+			expect(normalize("abcd😀efg", [], settings)).toStrictEqual(
+				success("abcd"),
+			);
+		});
+
+		test("fails when the extension alone exceeds the limit", () => {
+			expect(
+				getSafeFilename(
+					{ basename: "a", extension: "markdown" },
+					[],
+					settings,
+				),
+			).toStrictEqual(
+				failure({ code: "too-long", data: { maxLength: 5 } }),
+			);
+		});
+
+		test("rejects names that are empty after truncating", () => {
+			expect(
+				normalize("   abcdef", [], {
+					...settings,
+					trimWhitespace: false,
+					maxNameLength: 3,
+				}),
+			).toStrictEqual(
+				failure({ code: "empty", data: { attempted: "   " } }),
+			);
+		});
+
+		test("still aborts a cascading replacement bomb", () => {
+			const doubling = Array.from({ length: 40 }, () => regex("a", "aa"));
+			expect(normalize("a", doubling, settings)).toStrictEqual(
+				failure({ code: "too-long", data: { maxLength: 5 } }),
+			);
+		});
 	});
 
 	test("rejects names that become empty", () => {

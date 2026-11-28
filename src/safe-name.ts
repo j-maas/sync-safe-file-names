@@ -6,15 +6,18 @@ export const baseCharacters = "-a-zA-Z0-9._ ";
 export type SafeNameSettings = {
 	forceLowercase: boolean;
 	trimWhitespace: boolean;
-	/** Longest allowed name, including the file extension. */
+	/** If true, names longer than `maxNameLength` are truncated. Otherwise, names longer than `defaultMaxNameLength` are reported as errors. */
+	truncateNames: boolean;
+	/** Longest allowed name, including the file extension. Only used when `truncateNames` is true. */
 	maxNameLength: number;
 };
 
 /**
  * Default for the longest allowed name. Most file systems limit names to 255
- * bytes. The limit is also applied while a name is being normalized, which
- * aborts early for replacement rules that grow their input (e.g. `a` → `aa`,
- * repeated) instead of exhausting memory.
+ * bytes. Names longer than this are rejected unless truncation is active. The
+ * limit is also applied while a name is being normalized, which aborts early
+ * for replacement rules that grow their input (e.g. `a` → `aa`, repeated)
+ * instead of exhausting memory.
  */
 export const defaultMaxNameLength = 255;
 
@@ -43,37 +46,60 @@ export function getSafeFilename(
 	replacements: Replacement[],
 	settings: SafeNameSettings,
 ): Result<string, NormalizeError> {
-	const result = normalize(file.basename, replacements, settings);
+	if (file.extension === "") {
+		return normalize(file.basename, replacements, settings);
+	}
+
+	const suffix = "." + file.extension;
+	const result = normalizeWithin(
+		file.basename,
+		replacements,
+		settings,
+		suffix.length,
+	);
 	if (!result.success) {
 		const error = result.error;
-		if (error.code === "too-long" || file.extension === "") {
+		if (error.code === "too-long") {
 			return result;
 		}
 		return failure({
 			...error,
-			data: { attempted: error.data.attempted + "." + file.extension },
+			data: { attempted: error.data.attempted + suffix },
 		});
 	}
-	if (file.extension === "") {
-		return result;
-	}
-	const fullName = result.data + "." + file.extension;
-	if (fullName.length > settings.maxNameLength) {
-		return failure({
-			code: "too-long",
-			data: { maxLength: settings.maxNameLength },
-		});
-	}
-	return success(fullName);
+	return success(result.data + suffix);
 }
-
-export const getSafeFoldername = normalize;
 
 export function normalize(
 	rawFileName: string,
 	replacements: Replacement[],
 	settings: SafeNameSettings,
 ): Result<string, NormalizeError> {
+	return normalizeWithin(rawFileName, replacements, settings, 0);
+}
+
+export const getSafeFoldername = normalize;
+
+/**
+ * @param reservedLength Characters of the final name that are not part of the given name, e.g. the file extension.
+ */
+function normalizeWithin(
+	rawFileName: string,
+	replacements: Replacement[],
+	settings: SafeNameSettings,
+	reservedLength: number,
+): Result<string, NormalizeError> {
+	const limit = settings.truncateNames
+		? settings.maxNameLength
+		: defaultMaxNameLength;
+	const tooLong = () =>
+		failure<string, NormalizeError>({
+			code: "too-long",
+			data: { maxLength: limit },
+		});
+	// Bounds how far a name may grow between replacements. Names that are only too long in the end are truncated or reported below.
+	const growthLimit = Math.max(defaultMaxNameLength, settings.maxNameLength);
+
 	let result = rawFileName;
 
 	if (settings.forceLowercase) {
@@ -82,11 +108,8 @@ export function normalize(
 
 	for (const replacement of replacements) {
 		result = replacement.replace(result);
-		if (result.length > settings.maxNameLength) {
-			return failure({
-				code: "too-long",
-				data: { maxLength: settings.maxNameLength },
-			});
+		if (result.length > growthLimit) {
+			return tooLong();
 		}
 	}
 
@@ -94,12 +117,15 @@ export function normalize(
 		result = result.trim();
 	}
 
-	// The check inside the loop above does not run when no replacement applies.
-	if (result.length > settings.maxNameLength) {
-		return failure({
-			code: "too-long",
-			data: { maxLength: settings.maxNameLength },
-		});
+	const availableLength = limit - reservedLength;
+	if (result.length > availableLength) {
+		if (!settings.truncateNames || availableLength < 1) {
+			return tooLong();
+		}
+		result = truncate(result, availableLength);
+		if (settings.trimWhitespace) {
+			result = result.trim();
+		}
 	}
 
 	if (result.trim() === "") {
@@ -120,6 +146,16 @@ export function normalize(
 	}
 
 	return success(result);
+}
+
+function truncate(text: string, maxLength: number): string {
+	const truncated = text.slice(0, maxLength);
+	const lastCode = truncated.charCodeAt(truncated.length - 1);
+	// Do not leave half of a surrogate pair (e.g. an emoji) at the end.
+	if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
+		return truncated.slice(0, -1);
+	}
+	return truncated;
 }
 
 export function getNewAliases(

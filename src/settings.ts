@@ -33,6 +33,7 @@ export const SyncSafeSettings = z.compile(
 		forceLowercase: z.boolean(),
 		trimWhitespace: z.boolean(),
 		// Settings saved before this existed do not have it.
+		truncateNames: z.boolean().default(false),
 		maxNameLength: z.number().int().min(1).default(defaultMaxNameLength),
 		previousSettings: z.unknown().optional(),
 	}),
@@ -89,6 +90,7 @@ export const defaultSettings: SyncSafeSettings = {
 	addOriginalAlias: true,
 	forceLowercase: false,
 	trimWhitespace: true,
+	truncateNames: false,
 	maxNameLength: defaultMaxNameLength,
 };
 
@@ -141,6 +143,7 @@ function migrateSettings(settings: SyncSafeSettingsV1): SyncSafeSettings {
 		version: 2,
 		systemReplacements: recommendedReplacementSettings,
 		customReplacements: [],
+		truncateNames: false,
 		maxNameLength: defaultMaxNameLength,
 	};
 
