@@ -36,12 +36,12 @@ export async function getRenameReport(
 	}
 
 	const tableHeading =
-		"| Current path| Current name | Safe name | Rename possible |\n|---|---|---|---|";
+		"| Current name | Problem | Safe name |\n|---|---|---|";
 	const conflictTableRows = conflictingFiles.map((entry) => {
-		return `| [[${entry.file.path}]] | ${entry.file.name} | ${entry.safeName} | No, already exists: [[${entry.conflictingPath?.toRelativeString()}]] |`;
+		return `| [[${entry.file.path}\\|${entry.file.name}]] | Cannot rename, already exists: [[${entry.conflictingPath.toRelativeString()}]] | ${entry.safeName} |`;
 	});
 	const renameTableRows = filesToRename.map((entry) => {
-		return `| [[${entry.file.path}]] | ${entry.file.name} | ${entry.safeName} | Yes |`;
+		return `| [[${entry.file.path}\\|${entry.file.name}]] | Name is not sync-safe | ${entry.safeName} |`;
 	});
 
 	const tableRows = conflictTableRows.concat(renameTableRows);
