@@ -840,7 +840,7 @@ const modeCopy: Record<
 	}
 > = {
 	literal: {
-		modeDesc: "Replaces each of the characters you list. Simple and safe.",
+		modeDesc: "Replace a list of characters. Recommended for simplicity.",
 		inputName: "Characters",
 		inputDesc: "The characters to replace.",
 		inputPlaceholder: "",
@@ -852,7 +852,7 @@ const modeCopy: Record<
 	},
 	regex: {
 		modeDesc:
-			"Replaces whatever a regular expression matches. Only recommended if you know what regex are.",
+			"Only recommended if you know what regex are and need the extra capabilities they offer.",
 		inputName: "Regular expression",
 		inputDesc:
 			"Applied to the whole name, replacing every match. Written without slashes or flags.",
@@ -886,16 +886,11 @@ class EditReplacementModal extends Modal {
 
 		let name = this.name;
 		let mode: ReplacementMode = this.replacement?.kind ?? "literal";
-		// Keep a separate draft per mode, so switching does not lose input.
-		const inputs: Record<ReplacementMode, string> = {
-			literal: "",
-			regex: "",
-		};
-		if (this.replacement !== undefined) {
-			inputs[this.replacement.kind] = getReplacementInput(
-				this.replacement,
-			);
-		}
+		// Shared across modes, so switching the mode keeps what was typed.
+		let input =
+			this.replacement === undefined
+				? ""
+				: getReplacementInput(this.replacement);
 		let replacement = this.replacement?.replacement.replacement ?? "";
 
 		const render = () => {
@@ -931,10 +926,10 @@ class EditReplacementModal extends Modal {
 				.setName(copy.inputName)
 				.setDesc(copy.inputDesc)
 				.addText((text) => {
-					text.setValue(inputs[mode])
+					text.setValue(input)
 						.setPlaceholder(copy.inputPlaceholder)
 						.onChange((value) => {
-							inputs[mode] = value;
+							input = value;
 							inputSetting.setErrorMessage(null);
 						});
 					if (copy.inputCls !== undefined) {
@@ -962,7 +957,6 @@ class EditReplacementModal extends Modal {
 						)
 						.setCta()
 						.onClick(async () => {
-							const input = inputs[mode];
 							let repl: ReplacementSerialized;
 							if (mode === "regex") {
 								const replResult = RegexReplacement.from(
